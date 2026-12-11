@@ -13,9 +13,8 @@ const STEPS = [
 ];
 
 export default function Welcome() {
-  const { setPatient } = useVisit();
+  const { setPatient, consented: consent, setConsented: setConsent } = useVisit();
   const { wide } = useLayout();
-  const [consent, setConsent] = useState(false);
   const [patients, setPatients] = useState<TestPatient[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,11 +49,15 @@ export default function Welcome() {
         Call 911 for an emergency. For a mental health crisis, call or text 988.
       </Banner>
 
-      <Choice
-        label="I understand a doctor reviews my visit, AI helps organize my answers, and this is not for emergencies. I have read the Privacy Policy."
-        selected={consent}
-        onPress={() => setConsent(!consent)}
-      />
+      {consent ? (
+        <Banner tone="ok">You agreed to the terms and Privacy Policy. Pick a test patient below.</Banner>
+      ) : (
+        <Choice
+          label="I understand a doctor reviews my visit, AI helps organize my answers, and this is not for emergencies. I have read the Privacy Policy."
+          selected={consent}
+          onPress={() => setConsent(true)}
+        />
+      )}
       <Pressable accessibilityRole="link" onPress={() => router.push("/privacy")} hitSlop={8} style={{ alignSelf: "flex-start" }}>
         <Text style={{ color: colors.accent, fontWeight: "600", fontSize: 15 }}>Read the Privacy Policy ›</Text>
       </Pressable>

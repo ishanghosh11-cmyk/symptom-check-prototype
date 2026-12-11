@@ -16,6 +16,9 @@ interface Ctx {
   draft: VisitDraft;
   setDraft: (d: VisitDraft) => void;
   resetDraft: () => void;
+  // Consent is asked once per app session, not every time you switch test patients.
+  consented: boolean;
+  setConsented: (v: boolean) => void;
 }
 
 const VisitContext = createContext<Ctx | null>(null);
@@ -23,7 +26,11 @@ const VisitContext = createContext<Ctx | null>(null);
 export function VisitProvider({ children }: { children: ReactNode }) {
   const [patient, setPatient] = useState<TestPatient | null>(null);
   const [draft, setDraft] = useState<VisitDraft>(EMPTY);
-  const value = useMemo(() => ({ patient, setPatient, draft, setDraft, resetDraft: () => setDraft(EMPTY) }), [patient, draft]);
+  const [consented, setConsented] = useState(false);
+  const value = useMemo(
+    () => ({ patient, setPatient, draft, setDraft, resetDraft: () => setDraft(EMPTY), consented, setConsented }),
+    [patient, draft, consented],
+  );
   return <VisitContext.Provider value={value}>{children}</VisitContext.Provider>;
 }
 
