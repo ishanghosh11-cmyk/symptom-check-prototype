@@ -44,7 +44,7 @@ Open http://localhost:3000. This is the doctor's view. "Reset test data" puts th
 cd mobile
 npm install
 cp .env.example .env      # then put your computer's Wi-Fi address in .env
-npx expo start
+npx expo start --go
 ```
 
 Scan the QR code with your iPhone camera; it opens in Expo Go.
