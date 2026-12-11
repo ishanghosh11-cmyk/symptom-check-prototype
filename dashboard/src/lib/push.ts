@@ -10,6 +10,7 @@ export const PUSH_MESSAGES = {
   approve: { title: "Your doctor's answer is ready", body: "Tap to read it." },
   refer: { title: "Please get seen in person", body: "Tap for details." },
   reply_followup: { title: "Your doctor replied to your question", body: "Tap to read it." },
+  lab_results: { title: "Your lab results are in", body: "Your doctor is reviewing them. Tap to see your visit." },
 } as const;
 
 export async function sendPush(tokens: string[] | undefined, msg: { title: string; body: string }, caseId: string): Promise<void> {

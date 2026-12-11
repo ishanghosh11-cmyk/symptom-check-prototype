@@ -127,6 +127,22 @@ export function LabWork({ caseId, status, labs }: { caseId: string; status: Case
             <div className="actions">
               <button onClick={() => setEditing({ labId: l.id, rows: blankResults(l.tests) })}>Enter results</button>
               <button onClick={() => setEditing({ labId: l.id, rows: sampleResults(l.tests) })}>Fill sample results (prototype)</button>
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  const res = await fetch("/api/labs/feed", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ caseId, labId: l.id }),
+                  });
+                  setBusy(false);
+                  if (!res.ok) return setError(((await res.json()) as { error: string }).error);
+                  router.refresh();
+                }}
+              >
+                Simulate Quest sending results
+              </button>
             </div>
           )}
           {editing && editing.labId === l.id && (

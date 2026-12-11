@@ -109,7 +109,11 @@ async function Queue() {
                           Moved up
                         </span>
                       )}
-                      {c.returnedToTopAt && <span className="badge top">Answered you</span>}
+                      {c.returnedToTopAt && c.labs?.some((l) => l.resultedAt === c.returnedToTopAt) ? (
+                        <span className="badge top">Labs back</span>
+                      ) : (
+                        c.returnedToTopAt && <span className="badge top">Answered you</span>
+                      )}
                       {c.status !== "submitted" && <StatusBadge c={c} />}
                       <span className="muted">{waitText(c.returnedToTopAt ?? c.createdAt)}</span>
                     </span>

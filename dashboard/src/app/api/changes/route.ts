@@ -5,12 +5,19 @@ import { readDb } from "@/lib/store";
 export async function GET() {
   const db = await readDb();
   const newest = db.cases.reduce((m, c) => (c.updatedAt > m ? c.updatedAt : m), "");
-  let lastReply: { caseId: string; patientName: string; at: string; kind: "answer" | "followup"; movedTo?: string } | null = null;
+  let lastReply: { caseId: string; patientName: string; at: string; kind: "answer" | "followup" | "labs"; movedTo?: string; abnormal?: number } | null = null;
   for (const c of db.cases) {
     for (const a of c.answers) {
       if (a.askedBy === "doctor" && (!lastReply || a.at > lastReply.at)) {
         const p = db.patients.find((x) => x.id === c.patientId);
         lastReply = { caseId: c.id, patientName: p?.name ?? "A patient", at: a.at, kind: "answer", movedTo: c.escalation?.at === a.at ? c.escalation.to : undefined };
+      }
+    }
+    for (const l of c.labs ?? []) {
+      if (l.resultedAt && l.source === "ordered" && (!lastReply || l.resultedAt > lastReply.at)) {
+        const p = db.patients.find((x) => x.id === c.patientId);
+        const abnormal = (l.results ?? []).filter((r) => r.flag !== "normal").length;
+        lastReply = { caseId: c.id, patientName: p?.name ?? "A patient", at: l.resultedAt, kind: "labs", abnormal };
       }
     }
     for (const f of c.followUps ?? []) {

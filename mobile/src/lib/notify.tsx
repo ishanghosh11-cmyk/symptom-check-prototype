@@ -23,6 +23,9 @@ const MESSAGES: Partial<Record<CaseStatus, { title: string; body: string }>> = {
   referred: { title: "Please get seen in person", body: "Tap for details." },
 };
 const DOCTOR_REPLY = { title: "Your doctor replied to your question", body: "Tap to read it." };
+const LABS_IN = { title: "Your lab results are in", body: "Your doctor is reviewing them. Tap to see your visit." };
+
+const labsIn = (c: PatientCase) => (c.labs ?? []).filter((l) => l.source === "ordered" && l.status === "resulted").length;
 
 const doctorReplies = (c: PatientCase) => (c.followUps ?? []).filter((f) => f.from === "doctor").length;
 
@@ -73,7 +76,7 @@ async function notify(caseId: string, msg: { title: string; body: string }) {
 /** Watches the signed-in patient's visits and alerts them when the doctor acts. Mount once, in the root layout. */
 export function UpdateWatcher() {
   const { patient } = useVisit();
-  const seen = useRef<Map<string, { status: CaseStatus; replies: number }> | null>(null);
+  const seen = useRef<Map<string, { status: CaseStatus; replies: number; labs: number }> | null>(null);
   const [banner, setBanner] = useState<{ caseId: string; title: string } | null>(null);
   const insets = useSafeAreaInsets();
 
@@ -96,12 +99,18 @@ export function UpdateWatcher() {
         const cases = await api.casesFor(patient.id);
         if (stopped) return;
         const prev = seen.current;
-        seen.current = new Map(cases.map((c) => [c.id, { status: c.status, replies: doctorReplies(c) }]));
+        seen.current = new Map(cases.map((c) => [c.id, { status: c.status, replies: doctorReplies(c), labs: labsIn(c) }]));
         if (!prev) return; // first load is the baseline, not news
         for (const c of cases) {
           const before = prev.get(c.id);
           const msg =
-            before && doctorReplies(c) > before.replies ? DOCTOR_REPLY : before?.status !== c.status ? MESSAGES[c.status] : undefined;
+            before && doctorReplies(c) > before.replies
+              ? DOCTOR_REPLY
+              : before && labsIn(c) > before.labs
+                ? LABS_IN
+                : before?.status !== c.status
+                  ? MESSAGES[c.status]
+                  : undefined;
           if (msg) {
             setBanner({ caseId: c.id, title: msg.title });
             if (!remotePush) await notify(c.id, msg); // with push on, the server already sent it
