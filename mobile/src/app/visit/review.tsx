@@ -83,6 +83,9 @@ export default function Review() {
           can&apos;t prescribe until it&apos;s on file.
         </Banner>
       )}
+      {!patient.historyComplete && (
+        <Button kind="secondary" title="Add my health history now" onPress={() => router.push("/history")} />
+      )}
     </Screen>
   );
 }

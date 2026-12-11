@@ -60,6 +60,14 @@ export default function Home() {
           </Card>
         </Pressable>
       ))}
+      {!patient.historyComplete && (
+        <Banner tone="warn">Add your health history so your doctor can prescribe medicine if you need it.</Banner>
+      )}
+      <Button
+        kind="secondary"
+        title={patient.historyComplete ? "My health history" : "Add my health history"}
+        onPress={() => router.push("/history")}
+      />
       <Button kind="secondary" title="Switch test patient" onPress={() => router.replace("/")} />
     </Screen>
   );

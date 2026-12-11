@@ -57,6 +57,19 @@ Scan the QR code with your iPhone camera; it opens in Expo Go.
 - **Patient app in a browser:** in the `mobile` folder run `npx expo start --web`, or press `w` in the window where `npx expo start` is running. It opens at http://localhost:8081. From an iPad, open `http://<your computer's Wi-Fi address>:8081`.
 - **Patient app on iPad with Expo Go:** scan the same QR code. The app supports iPad and rotation.
 
+### Turn on push notifications (one time)
+
+Patients get a push notification whenever the doctor asks a question, orders labs, starts a video visit, sends a result, refers them out or replies to a follow-up, even with the app closed. This needs a free EAS project id:
+
+```bash
+cd mobile
+npx eas-cli@latest login     # same Expo account as before
+npx eas-cli@latest init      # adds the project id to app.json
+npm start
+```
+
+Then pick a test patient and allow notifications. Without this step the app still shows alerts, but only while it is open.
+
 ### Use real AI (optional)
 
 Without a key, the AI parts use a simple built-in mock so everything runs offline. To use Claude, put an Anthropic API key in `dashboard/.env.local`:

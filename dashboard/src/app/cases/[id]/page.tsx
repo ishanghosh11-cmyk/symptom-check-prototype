@@ -7,7 +7,7 @@ import { CaseActions } from "@/components/CaseActions";
 import { LabWork } from "@/components/LabWork";
 import { FollowUps } from "@/components/FollowUps";
 import { PriorityControl } from "@/components/PriorityControl";
-import { ageOf, historyCompleteForPrescribing } from "@/lib/rules";
+import { ageOf, historyCompleteForPrescribing, missingHistory } from "@/lib/rules";
 import { ensureDraft, followUpOpen } from "@/lib/cases";
 import { prescriptionConflicts } from "@/lib/allergies";
 import { readDb } from "@/lib/store";
@@ -84,7 +84,7 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
           <h3 style={{ marginTop: 20 }}>Profile</h3>
           <dl className="qa">
             <dt>Allergies</dt>
-            <dd>{p.allergies.join(", ") || "None reported"}</dd>
+            <dd>{p.allergies.join(", ") || (p.noKnownAllergies ? "No known drug allergies (confirmed)" : <span className="badge warn">Not answered</span>)}</dd>
             <dt>Medications</dt>
             <dd>{p.medications.join(", ") || "None"}</dd>
             <dt>Conditions</dt>
@@ -202,6 +202,8 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
           visitType={c.visitType}
           historyComplete={historyOk}
           allergies={p.allergies}
+          noKnownAllergies={Boolean(p.noKnownAllergies)}
+          historyMissing={missingHistory(p)}
           defaults={{
             assessment: d?.differential[0]?.condition ?? "",
             plan: d?.suggestedPlan ?? "",

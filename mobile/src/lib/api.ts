@@ -26,6 +26,18 @@ export interface TestPatient {
   historyComplete: boolean;
 }
 
+export interface HealthHistory {
+  allergies: string[];
+  noKnownAllergies: boolean;
+  medications: string[];
+  conditions: string[];
+  pastHistory: string;
+  prescriptionHistory: string;
+  pcpName: string;
+  pcpShareConsent: boolean;
+  missing: string[];
+}
+
 export interface PatientCase {
   id: string;
   chiefComplaint: string;
@@ -85,6 +97,11 @@ export const api = {
     }),
   submit: (input: { patientId: string; chiefComplaint: string; bodyArea?: string; answers: { question: string; answer: string }[]; sex?: Sex }) =>
     request<PatientCase>("/api/cases", { method: "POST", body: JSON.stringify(input) }),
+  history: (patientId: string) => request<HealthHistory>(`/api/patients/${patientId}/history`),
+  saveHistory: (patientId: string, h: Omit<HealthHistory, "missing">) =>
+    request<HealthHistory>(`/api/patients/${patientId}/history`, { method: "PUT", body: JSON.stringify(h) }),
+  savePushToken: (patientId: string, token: string) =>
+    request<{ ok: true }>(`/api/patients/${patientId}/push-token`, { method: "POST", body: JSON.stringify({ token }) }),
   getCase: (id: string) => request<PatientCase>(`/api/cases/${id}`),
   followUp: (id: string, text: string) =>
     request<PatientCase>(`/api/cases/${id}/followup`, { method: "POST", body: JSON.stringify({ text }) }),

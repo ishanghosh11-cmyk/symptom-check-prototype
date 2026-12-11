@@ -26,6 +26,7 @@ export interface PatientProfile {
   sex?: Sex; // sex assigned at birth; every patient must add it before their first visit
   state: string; // two-letter code; Texas only at launch
   allergies: string[];
+  noKnownAllergies?: boolean; // patient confirmed they have no drug allergies (different from "not asked")
   medications: string[];
   conditions: string[];
   pastHistory: string; // full medical history, required before prescribing
@@ -33,6 +34,7 @@ export interface PatientProfile {
   pcpName?: string;
   pcpShareConsent: boolean; // consent to send their primary care doctor a report
   freeVisitsUsed: number;
+  pushTokens?: string[]; // Expo push tokens for this patient's phones
   testScenario?: string; // prototype only: which queue category this test patient demonstrates
 }
 

@@ -14,6 +14,8 @@ interface Props {
   visitType: Case["visitType"];
   historyComplete: boolean;
   allergies: string[];
+  noKnownAllergies: boolean;
+  historyMissing: string[];
   defaults: { assessment: string; plan: string; patientMessage: string };
   result?: DoctorResult;
   pendingQuestion?: string;
@@ -129,11 +131,11 @@ export function CaseActions(props: Props) {
       <input type="text" value={assessment} onChange={(e) => setAssessment(e.target.value)} />
       <label>Plan</label>
       <textarea value={plan} onChange={(e) => setPlan(e.target.value)} />
-      <AllergyBox allergies={props.allergies} />
+      <AllergyBox allergies={props.allergies} confirmedNone={props.noKnownAllergies} />
       {planConflicts(plan, props.allergies)}
       <label>
         Prescription (optional)
-        {!props.historyComplete && " · locked until the patient's full medical and prescription history is on file"}
+        {!props.historyComplete && ` · locked until the patient adds: ${props.historyMissing.join(", ")}`}
       </label>
       <input
         type="text"
@@ -210,11 +212,12 @@ export function CaseActions(props: Props) {
 }
 
 /** Allergies and the drug families to avoid, right next to the prescription box. */
-function AllergyBox({ allergies }: { allergies: string[] }) {
+function AllergyBox({ allergies, confirmedNone }: { allergies: string[]; confirmedNone: boolean }) {
   if (allergies.length === 0) {
     return (
       <div className="allergy-box none">
-        <strong>Allergies:</strong> none reported. Confirm with the patient before prescribing.
+        <strong>Allergies:</strong>{" "}
+        {confirmedNone ? "no known drug allergies (confirmed by the patient)." : "not answered yet. Ask the patient before prescribing."}
       </div>
     );
   }

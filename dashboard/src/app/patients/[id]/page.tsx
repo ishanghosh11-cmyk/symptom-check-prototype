@@ -49,7 +49,7 @@ async function HistoryView({
           <h3>Medical history</h3>
           <dl className="qa">
             <dt>Allergies</dt>
-            <dd>{p.allergies.join(", ") || "None reported"}</dd>
+            <dd>{p.allergies.join(", ") || (p.noKnownAllergies ? "No known drug allergies (confirmed)" : <span className="badge warn">Not answered</span>)}</dd>
             <dt>Current medications</dt>
             <dd>{p.medications.join(", ") || "None"}</dd>
             <dt>Conditions</dt>

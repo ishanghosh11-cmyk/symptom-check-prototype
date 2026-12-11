@@ -1,4 +1,4 @@
-import { FREE_VISITS } from "@/lib/rules";
+import { FREE_VISITS, historyCompleteForPrescribing } from "@/lib/rules";
 import { readDb } from "@/lib/store";
 
 // Prototype only: lists the made-up test patients so the phone app can pick one instead of signing up.
@@ -12,7 +12,7 @@ export async function GET() {
       sex: p.sex ?? null,
       testScenario: p.testScenario ?? null,
       freeVisitsLeft: Math.max(0, FREE_VISITS - p.freeVisitsUsed),
-      historyComplete: Boolean(p.pastHistory && p.prescriptionHistory),
+      historyComplete: historyCompleteForPrescribing(p),
     })),
   );
 }

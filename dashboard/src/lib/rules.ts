@@ -127,7 +127,16 @@ export function ageOf(patient: PatientProfile, now = new Date()): number {
 
 /** Texas store-and-forward care needs the patient's relevant records before a doctor prescribes. */
 export function historyCompleteForPrescribing(patient: PatientProfile): boolean {
-  return patient.pastHistory.trim().length > 0 && patient.prescriptionHistory.trim().length > 0;
+  return missingHistory(patient).length === 0;
+}
+
+/** What the patient still has to add before a doctor can prescribe. */
+export function missingHistory(patient: PatientProfile): string[] {
+  const missing: string[] = [];
+  if (patient.allergies.length === 0 && !patient.noKnownAllergies) missing.push("allergies (or confirm none)");
+  if (!patient.pastHistory.trim()) missing.push("past medical history");
+  if (!patient.prescriptionHistory.trim()) missing.push("prescription history");
+  return missing;
 }
 
 export function feeForNextVisit(patient: PatientProfile): number {

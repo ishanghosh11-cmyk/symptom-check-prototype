@@ -1,7 +1,8 @@
 // Tells the patient right away when the doctor needs something from them or has sent a result.
-// Prototype: the app checks for updates every 10 seconds while it's open or recently in the background,
-// and shows a phone notification plus an in-app banner. The real app sends true push notifications from
-// the server (Expo push service), so they arrive even when the app is closed.
+// Push: the phone registers an Expo push token with the server, and the server sends a push notification
+// for every doctor action, so it arrives even when the app is closed. This needs an EAS project id in
+// app.json (run `npx eas-cli init` once). Without one, the app falls back to checking every 10 seconds
+// while it is open and showing a local notification.
 // Notifications never include health details, only "you have an update", because lock screens are visible.
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
@@ -37,13 +38,25 @@ if (Platform.OS !== "web") {
   });
 }
 
-export async function askNotificationPermission(): Promise<void> {
+// True once the server can reach this phone by push; then the 10-second check only shows the in-app banner.
+let remotePush = false;
+
+export async function askNotificationPermission(patientId: string): Promise<void> {
   if (Platform.OS === "web") {
     if (typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
     return;
   }
-  const { status } = await Notifications.getPermissionsAsync();
-  if (status !== "granted") await Notifications.requestPermissionsAsync();
+  let { status } = await Notifications.getPermissionsAsync();
+  if (status !== "granted") status = (await Notifications.requestPermissionsAsync()).status;
+  if (status !== "granted") return;
+  try {
+    const { data: token } = await Notifications.getExpoPushTokenAsync(); // project id comes from app.json
+    await api.savePushToken(patientId, token);
+    remotePush = true;
+  } catch (err) {
+    remotePush = false;
+    console.warn("Push notifications not set up (run `npx eas-cli init` in the mobile folder). Using in-app checks.", err);
+  }
 }
 
 async function notify(caseId: string, msg: { title: string; body: string }) {
@@ -91,7 +104,7 @@ export function UpdateWatcher() {
             before && doctorReplies(c) > before.replies ? DOCTOR_REPLY : before?.status !== c.status ? MESSAGES[c.status] : undefined;
           if (msg) {
             setBanner({ caseId: c.id, title: msg.title });
-            await notify(c.id, msg);
+            if (!remotePush) await notify(c.id, msg); // with push on, the server already sent it
           }
         }
       } catch {

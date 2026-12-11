@@ -43,7 +43,7 @@ export default function Welcome() {
           title={`${p.name}${p.testScenario ? ` · ${p.testScenario}` : ""}`}
           onPress={() => {
             setPatient(p);
-            void askNotificationPermission(); // so we can tell them the moment the doctor replies
+            void askNotificationPermission(p.id); // so we can tell them the moment the doctor replies
             router.replace("/home");
           }}
         />

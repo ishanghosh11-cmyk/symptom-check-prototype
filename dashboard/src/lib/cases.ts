@@ -15,6 +15,7 @@ import {
 import { newId, readDb, updateDb } from "./store";
 import { prescriptionConflicts } from "./allergies";
 import { LAB_NAME } from "./labs";
+import { PUSH_MESSAGES, sendPush } from "./push";
 import { SEXES, type Answer, type Case, type LabResult, type Sex, type Urgency } from "./types";
 
 export class CaseError extends Error {
@@ -196,12 +197,21 @@ function isOpenStatus(s: Case["status"]): boolean {
 }
 
 export async function doctorAct(caseId: string, doctorId: string, action: DoctorAction): Promise<Case> {
+  let tokens: string[] | undefined;
+  const c = await doctorActInDb(caseId, doctorId, action, (t) => (tokens = t));
+  const msg = action.kind in PUSH_MESSAGES ? PUSH_MESSAGES[action.kind as keyof typeof PUSH_MESSAGES] : undefined;
+  if (msg) await sendPush(tokens, msg, c.id);
+  return c;
+}
+
+function doctorActInDb(caseId: string, doctorId: string, action: DoctorAction, onTokens: (t?: string[]) => void): Promise<Case> {
   return updateDb((db) => {
     const c = db.cases.find((x) => x.id === caseId);
     if (!c) throw new CaseError("Case not found", 404, "not_found");
     const doctor = db.doctors.find((d) => d.id === doctorId);
     if (!doctor) throw new CaseError("Unknown doctor", 404, "unknown_doctor");
     const patient = db.patients.find((p) => p.id === c.patientId)!;
+    onTokens(patient.pushTokens);
     if (!doctor.licensedStates.includes(patient.state)) {
       throw new CaseError("Doctor is not licensed in the patient's state.", 403, "not_licensed");
     }
