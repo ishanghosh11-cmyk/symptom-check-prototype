@@ -5,13 +5,14 @@
 // prototype runs offline. Only made-up patients until a Business Associate Agreement is signed.
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { medsFor } from "./meds";
 import { z } from "zod";
 import { evidenceFor } from "./evidence";
 import { ageOf } from "./rules";
 import type { AiDraft, Case, PatientProfile, Specialty } from "./types";
 
 const MODEL = "claude-opus-5-5";
-export const PROMPT_VERSION = "2026-12-11.3";
+export const PROMPT_VERSION = "2026-12-11.4";
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
@@ -88,6 +89,16 @@ const DraftSchema = z.object({
         condition: z.string(),
         likelihood: z.enum(["high", "medium", "low"]),
         reasoning: z.string().describe("Which of the patient's answers support or argue against it"),
+        medications: z
+          .array(
+            z.object({
+              name: z.string(),
+              dose: z.string().describe("Usual adult dose, route, frequency and duration"),
+              note: z.string().optional().describe("When to use it or what to watch for"),
+              alternative: z.string().optional().describe("What to use instead if the patient is allergic"),
+            }),
+          )
+          .describe("Usual first-line medications for this condition, avoiding the patient's allergies; empty if none should be given by text"),
       }),
     )
     .describe("3 to 5 possible conditions, most likely first"),
@@ -100,7 +111,8 @@ const SYSTEM_DRAFT = `You prepare a case for a licensed physician reviewing an a
 The physician makes every decision and can see the patient's raw answers beside your work.
 Write a short clinical summary, list red flags, and give a ranked list of possible conditions with the reasoning
 from the patient's own answers, so the physician can check it. Suggest a plan and a patient-facing message
-for the physician to edit. If information is missing, say what is missing rather than guessing.
+for the physician to edit. For each possible condition, suggest usual first-line medications with adult doses,
+avoiding the patient's listed allergies and noting interactions with their current medications. If information is missing, say what is missing rather than guessing.
 Neurological symptoms, falls and orthopedic problems are referred out or seen by video, never managed by text.`;
 
 export async function draftCase(c: Case, patient: PatientProfile): Promise<AiDraft> {
@@ -227,7 +239,7 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
         ? ["Frequent nosebleeds: ask how often, how long, nasal sprays, easy bruising or bleeding gums, blood thinners. Not explained by a cold alone."]
         : []),
     ],
-    differential,
+    differential: differential.map((d) => ({ ...d, medications: medsFor(d.condition) })),
     suggestedPlan: plan,
     patientMessage: "Based on what you told us, this looks like it can be treated at home. Here is what to do, and when to get seen in person.",
     suggestedSpecialty: specialty,

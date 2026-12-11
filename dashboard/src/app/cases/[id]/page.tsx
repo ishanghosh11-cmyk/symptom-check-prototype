@@ -9,6 +9,7 @@ import { FollowUps } from "@/components/FollowUps";
 import { PriorityControl } from "@/components/PriorityControl";
 import { ageOf, historyCompleteForPrescribing } from "@/lib/rules";
 import { ensureDraft, followUpOpen } from "@/lib/cases";
+import { prescriptionConflicts } from "@/lib/allergies";
 import { readDb } from "@/lib/store";
 
 const label = (u: string) => ({ neuro: "Neuro", red_flag: "Urgent", watch: "Watch", routine: "Routine" })[u] ?? u;
@@ -120,12 +121,32 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
                   </ul>
                 </>
               )}
-              <strong>Possible conditions</strong>
+              <strong>Possible conditions and suggested medications</strong>
+              <div className="muted" style={{ fontSize: 12 }}>Usual adult doses. Suggestions only: check dose, interactions and history.</div>
               <ol className="tight">
                 {d.differential.map((x) => (
                   <li key={x.condition} style={{ marginBottom: 6 }}>
                     {x.condition} <span className="badge">{x.likelihood}</span>
                     <div className="muted">{x.reasoning}</div>
+                    {x.medications && x.medications.length > 0 && (
+                      <ul className="meds">
+                        {x.medications.map((m) => {
+                          const hit = prescriptionConflicts(m.name, p.allergies)[0];
+                          return (
+                            <li key={m.name} className={hit ? "conflict" : undefined}>
+                              <span className="med-name">{m.name}</span> <span>{m.dose}</span>
+                              {m.note && <span className="muted"> · {m.note}</span>}
+                              {hit && (
+                                <div>
+                                  <span className="badge red">Allergy: {hit.allergy}</span>{" "}
+                                  {m.alternative ? <>Use instead: {m.alternative}</> : <>Choose another drug.</>}
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </li>
                 ))}
               </ol>

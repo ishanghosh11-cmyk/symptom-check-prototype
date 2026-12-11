@@ -51,10 +51,18 @@ export interface Answer {
   at: string; // ISO time
 }
 
+export interface MedSuggestion {
+  name: string;
+  dose: string;
+  note?: string;
+  alternative?: string; // what to use instead if the patient is allergic
+}
+
 export interface DifferentialItem {
   condition: string;
   likelihood: "high" | "medium" | "low";
   reasoning: string;
+  medications?: MedSuggestion[]; // suggestions for the doctor; checked against allergies on screen
 }
 
 export interface EvidenceArticle {
