@@ -31,6 +31,7 @@ export interface PatientProfile {
   conditions: string[];
   pastHistory: string; // full medical history, required before prescribing
   prescriptionHistory: string; // required before prescribing
+  familyHistory: string; // required for every patient (heart disease, clots, cancer, asthma, diabetes...)
   pcpName?: string;
   pcpShareConsent: boolean; // consent to send their primary care doctor a report
   freeVisitsUsed: number;

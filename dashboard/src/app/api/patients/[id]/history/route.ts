@@ -5,7 +5,7 @@ import { readDb, updateDb } from "@/lib/store";
 import type { PatientProfile } from "@/lib/types";
 
 // The patient's own health history. Prescribing stays locked until it is complete.
-type Field = "allergies" | "noKnownAllergies" | "medications" | "conditions" | "pastHistory" | "prescriptionHistory" | "pcpName" | "pcpShareConsent";
+type Field = "allergies" | "noKnownAllergies" | "medications" | "conditions" | "pastHistory" | "prescriptionHistory" | "familyHistory" | "pcpName" | "pcpShareConsent";
 
 function view(p: PatientProfile) {
   return {
@@ -15,6 +15,7 @@ function view(p: PatientProfile) {
     conditions: p.conditions,
     pastHistory: p.pastHistory,
     prescriptionHistory: p.prescriptionHistory,
+    familyHistory: p.familyHistory ?? "",
     pcpName: p.pcpName ?? "",
     pcpShareConsent: p.pcpShareConsent,
     missing: missingHistory(p),
@@ -45,6 +46,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       p.conditions = list(body.conditions);
       p.pastHistory = text(body.pastHistory);
       p.prescriptionHistory = text(body.prescriptionHistory);
+      p.familyHistory = text(body.familyHistory);
       p.pcpName = text(body.pcpName) || undefined;
       p.pcpShareConsent = Boolean(body.pcpShareConsent) && Boolean(p.pcpName);
       // Touch the patient's open visits so the doctor dashboard refreshes on its own.

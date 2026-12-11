@@ -104,6 +104,13 @@ export default function History() {
         {field("Health conditions", conditions, setConditions, "e.g. asthma, high blood pressure")}
         {field("Past medical history", h.pastHistory, (v) => setH({ ...h, pastHistory: v }), "Surgeries, hospital stays, major illnesses. Write \"none\" if none.", true)}
         {field("Prescription history", h.prescriptionHistory, (v) => setH({ ...h, prescriptionHistory: v }), "Medicines prescribed in the last few years. Write \"none\" if none.", true)}
+        {field(
+          "Family history (required)",
+          h.familyHistory,
+          (v) => setH({ ...h, familyHistory: v }),
+          "Parents, brothers, sisters: heart disease or heart attack (and at what age), stroke, blood clots, cancer, diabetes, asthma or allergies. Write \"none known\" if none.",
+          true,
+        )}
       </Card>
 
       <Card>

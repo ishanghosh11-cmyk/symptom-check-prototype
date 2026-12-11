@@ -33,6 +33,7 @@ export interface HealthHistory {
   conditions: string[];
   pastHistory: string;
   prescriptionHistory: string;
+  familyHistory: string;
   pcpName: string;
   pcpShareConsent: boolean;
   missing: string[];

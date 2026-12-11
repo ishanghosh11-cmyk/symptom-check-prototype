@@ -10,6 +10,7 @@ import { PriorityControl } from "@/components/PriorityControl";
 import { ageOf, historyCompleteForPrescribing, missingHistory } from "@/lib/rules";
 import { ensureDraft, followUpOpen } from "@/lib/cases";
 import { prescriptionConflicts } from "@/lib/allergies";
+import { safetyWarnings } from "@/lib/interactions";
 import { readDb } from "@/lib/store";
 
 const label = (u: string) => ({ neuro: "Neuro", red_flag: "Urgent", watch: "Watch", routine: "Routine" })[u] ?? u;
@@ -93,6 +94,8 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
             <dd>{p.pastHistory || <span className="badge warn">Missing</span>}</dd>
             <dt>Prescription history</dt>
             <dd>{p.prescriptionHistory || <span className="badge warn">Missing</span>}</dd>
+            <dt>Family history</dt>
+            <dd>{p.familyHistory || <span className="badge warn">Missing</span>}</dd>
             <dt>Primary care doctor</dt>
             <dd>
               {p.pcpName ?? "None"}
@@ -136,6 +139,11 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
                             <li key={m.name} className={hit ? "conflict" : undefined}>
                               <span className="med-name">{m.name}</span> <span>{m.dose}</span>
                               {m.note && <span className="muted"> · {m.note}</span>}
+                              {safetyWarnings(m.name, p).map((w) => (
+                                <div key={w}>
+                                  <span className="badge warn">{w}</span>
+                                </div>
+                              ))}
                               {hit && (
                                 <div>
                                   <span className="badge red">Allergy: {hit.allergy}</span>{" "}
@@ -202,6 +210,7 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
           visitType={c.visitType}
           historyComplete={historyOk}
           allergies={p.allergies}
+          patient={p}
           noKnownAllergies={Boolean(p.noKnownAllergies)}
           historyMissing={missingHistory(p)}
           defaults={{

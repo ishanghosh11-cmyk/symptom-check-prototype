@@ -8,11 +8,11 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { medsFor } from "./meds";
 import { z } from "zod";
 import { evidenceFor } from "./evidence";
-import { ageOf } from "./rules";
+import { ageOf, mentions } from "./rules";
 import type { AiDraft, Case, PatientProfile, Specialty } from "./types";
 
 const MODEL = "claude-opus-5-5";
-export const PROMPT_VERSION = "2026-12-11.4";
+export const PROMPT_VERSION = "2026-12-11.5";
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
@@ -153,6 +153,7 @@ function caseText(c: Case, p: PatientProfile): string {
     `Conditions: ${p.conditions.join(", ") || "none"}`,
     `Past history: ${p.pastHistory || "not provided"}`,
     `Prescription history: ${p.prescriptionHistory || "not provided"}`,
+    `Family history: ${p.familyHistory || "not provided"}`,
     ``,
     `Chief complaint: ${c.chiefComplaint}`,
     `Body area: ${c.bodyArea ?? "not given"}`,
@@ -185,6 +186,51 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       { condition: "Allergic trigger", likelihood: "low", reasoning: "Ask about new exposures or season." },
     ];
     plan = "Albuterol every 4 to 6 hours as needed or nebulizer treatments; consider a short controller step-up. ER if unable to speak in full sentences or no relief from rescue inhaler.";
+  } else if (["chest pain", "chest tight", "chest pressure", "feeling in my chest", "chest feels heavy"].some((x) => mentions(t, x))) {
+    specialty = "cardiology";
+    differential = [
+      { condition: "Stable or unstable angina (heart artery disease)", likelihood: "high", reasoning: "Chest tightness with walking that eases with rest is exertional until proven otherwise." },
+      { condition: "Viral bronchitis", likelihood: "medium", reasoning: "Cold symptoms are present, but they don't explain chest tightness with exertion." },
+      { condition: "Acute coronary syndrome", likelihood: "low", reasoning: "Any rest pain, sweating or new pattern means ER now." },
+    ];
+    plan = "Not a text visit: refer to the ER today for an ECG and troponin. Chew aspirin 325 mg if no allergy or bleeding risk, and call 911 for pain at rest.";
+  } else if (/(ankles|puffy|swollen legs)/.test(t)) {
+    specialty = "cardiology";
+    differential = [
+      { condition: "Viral upper respiratory infection", likelihood: "high", reasoning: "Cold symptoms for several days." },
+      { condition: "Heart failure, new or worsening", likelihood: "medium", reasoning: "New ankle swelling and fatigue in a patient with atrial fibrillation; a cold can tip it over." },
+      { condition: "Over-anticoagulation on warfarin", likelihood: "medium", reasoning: "Repeated long nosebleeds; INR may be high, especially if eating less or on new medicines." },
+    ];
+    plan = "PT/INR, CBC, BMP and BNP today. Hold warfarin dose only per INR result. Cough: honey or dextromethorphan; no codeine (allergy) and no NSAIDs (warfarin). Cardiology follow-up for the ankle swelling.";
+  } else if (/(racing|palpitat|irregular|skipping)/.test(t)) {
+    specialty = "cardiology";
+    differential = [
+      { condition: "Atrial fibrillation or SVT triggered by a decongestant", likelihood: "high", reasoning: "Racing heart started after pseudoephedrine; high blood pressure raises the risk of atrial fibrillation." },
+      { condition: "Sinus tachycardia from fever or the decongestant", likelihood: "medium", reasoning: "Common and harmless, but needs an ECG to tell apart." },
+      { condition: "Thyroid overactivity", likelihood: "low", reasoning: "Check TSH if episodes continue." },
+    ];
+    plan = "Stop the decongestant. Same-day ECG (urgent care or ER). ER now for chest pain, fainting or shortness of breath. Cardiology follow-up if an arrhythmia is found.";
+  } else if (/pregnan/.test(t) && /(short of breath|out of breath|calf|leg)/.test(t)) {
+    differential = [
+      { condition: "Pulmonary embolism or blood clot in the leg", likelihood: "medium", reasoning: "Pregnancy, new shortness of breath and calf pain together must be ruled out in person." },
+      { condition: "Viral upper respiratory infection", likelihood: "high", reasoning: "Cough and congestion fit a cold, but don't explain the calf pain." },
+      { condition: "Normal breathlessness of pregnancy", likelihood: "low", reasoning: "Only after a clot is ruled out." },
+    ];
+    plan = "Refer to the ER or labor and delivery today for evaluation of a blood clot (leg ultrasound, then imaging as needed). Do not treat by text.";
+  } else if (/(muffled|hot potato|one side|hard to swallow|drool)/.test(t) && /throat/.test(t)) {
+    differential = [
+      { condition: "Peritonsillar abscess", likelihood: "medium", reasoning: "Severe one-sided throat pain, muffled voice and trouble swallowing." },
+      { condition: "Streptococcal pharyngitis", likelihood: "high", reasoning: "Fever, no cough, swollen neck glands." },
+      { condition: "Infectious mononucleosis", likelihood: "low", reasoning: "Age fits; check for fatigue and spleen pain." },
+    ];
+    plan = "In-person exam today (urgent care or ER) to look for an abscess that may need draining. If only strep: antibiotics, avoiding amoxicillin because of the allergy.";
+  } else if (/(body aches|chills)/.test(t) && /(fever|103|102)/.test(t)) {
+    differential = [
+      { condition: "Influenza", likelihood: "high", reasoning: "Sudden fever, chills and body aches." },
+      { condition: "COVID-19", likelihood: "medium", reasoning: "Test to tell apart." },
+      { condition: "High blood sugar or DKA from illness", likelihood: /thirst|peeing/.test(t) ? "medium" : "low", reasoning: "Diabetes plus thirst and frequent urination during an infection; check sugar and ketones." },
+    ];
+    plan = "Flu and COVID test; oseltamivir if within 48 hours. Check blood sugar every 4 hours; ER if over 300, vomiting, or ketones. Hold metformin if vomiting or not drinking.";
   } else if (/(hives|lip|tongue|throat swelling)/.test(t) && /(hives|shrimp|peanut|nut|ate|food|sting)/.test(t)) {
     specialty = "allergy_immunology";
     differential = [
@@ -235,6 +281,11 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       ...(c.labs ?? []).flatMap((l) =>
         (l.results ?? []).filter((x) => x.flag !== "normal").map((x) => `Lab ${x.flag}: ${x.test} ${x.value} ${x.unit} (ref ${x.range})`),
       ),
+      ...(/few words|between breaths/.test(t) ? ["Speaking in short phrases: this is a severe asthma attack. ER now, whatever the queue level says."] : []),
+      ...(/warfarin|coumadin/.test(p.medications.join(" ").toLowerCase()) && /(nose ?bleed|nosebleed)/.test(t)
+        ? ["On warfarin with long nosebleeds: check INR today."]
+        : []),
+      ...(/(ankles|puffy|swollen legs)/.test(t) ? ["New ankle swelling and fatigue: think heart failure, not just a cold."] : []),
       ...(/(nose ?bleed|nosebleed|bloody nose)/.test(t)
         ? ["Frequent nosebleeds: ask how often, how long, nasal sprays, easy bruising or bleeding gums, blood thinners. Not explained by a cold alone."]
         : []),

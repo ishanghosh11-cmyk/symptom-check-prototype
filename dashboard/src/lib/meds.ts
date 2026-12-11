@@ -11,6 +11,42 @@ const TABLE: { match: RegExp; meds: MedSuggestion[] }[] = [
     meds: [m("No medication by text", "Video visit or ER first", "Neurological symptoms are not treated by text.")],
   },
   {
+    match: /angina|coronary/i,
+    meds: [m("Aspirin", "325 mg chewed once, then ER", "Skip if allergic or bleeding risk"), m("No other medication by text", "ER for ECG and troponin")],
+  },
+  {
+    match: /atrial fibrillation|svt|tachycardia/i,
+    meds: [m("Stop pseudoephedrine or phenylephrine", "Today"), m("No rate-control drug by text", "ECG first; cardiology decides")],
+  },
+  {
+    match: /thyroid/i,
+    meds: [m("No medication yet", "TSH and free T4 first")],
+  },
+  {
+    match: /pulmonary embolism|blood clot/i,
+    meds: [m("No medication by text", "ER or labor and delivery today")],
+  },
+  {
+    match: /pregnancy/i,
+    meds: [m("No medication", "Reassure only after a clot is ruled out")],
+  },
+  {
+    match: /peritonsillar/i,
+    meds: [m("No medication by text", "In-person drainage may be needed")],
+  },
+  {
+    match: /mononucleosis/i,
+    meds: [m("Acetaminophen", "650 mg every 6 hours as needed"), m("No contact sports", "For 4 weeks (spleen)")],
+  },
+  {
+    match: /dka|blood sugar/i,
+    meds: [m("Keep taking insulin or diabetes pills", "Hold metformin if vomiting or not drinking"), m("Fluids", "Sugar-free fluids, small sips often")],
+  },
+  {
+    match: /heart failure/i,
+    meds: [m("No new medication by text", "BNP, ECG and cardiology visit")],
+  },
+  {
     match: /pneumonia|tuberculosis|lung cancer/i,
     meds: [m("Hold treatment", "Chest X-ray and in-person exam first")],
   },

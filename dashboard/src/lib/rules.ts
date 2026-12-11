@@ -29,19 +29,23 @@ const NEURO_TERMS = [
 
 const ORTHO_TERMS = [
   "fell",
-  "fall",
+  "a fall",
+  "slipped",
+  "tripped",
   "fracture",
   "broken",
+  "broke my",
   "sprain",
   "twisted",
-  "joint",
-  "knee",
-  "ankle",
-  "wrist",
-  "shoulder",
-  "back injury",
-  "bone",
+  "rolled my",
+  "injur",
   "dislocat",
+  "knee pain",
+  "my knee",
+  "my wrist",
+  "my shoulder",
+  "joint pain",
+  "back pain",
 ];
 
 // Urgent: could be dangerous today. Keep this list short so "Urgent" still means something.
@@ -65,6 +69,11 @@ const RED_FLAG_TERMS = [
   "vomiting blood",
   "blood in",
   "bloody stool",
+  "chest pain",
+  "chest tight",
+  "chest pressure",
+  "heart racing",
+  "palpitation",
 ];
 
 // Watch: worth a closer look and a sooner review, but not an emergency on its own.
@@ -84,7 +93,26 @@ const WATCH_TERMS = [
   "several weeks",
   "a month",
   "getting worse",
+  "ankles are swollen",
+  "swollen ankles",
+  "puffy",
+  "out of breath",
+  "few words",
+  "racing",
+  "skipping",
 ];
+
+/** True if `term` appears in `text` and isn't negated just before it ("no chest pain", "denies fever"). */
+export function mentions(text: string, term: string): boolean {
+  let from = 0;
+  for (;;) {
+    const i = text.indexOf(term, from);
+    if (i < 0) return false;
+    const before = text.slice(Math.max(0, i - 14), i);
+    if (!/\b(no|not|denies|without|never|nor)\b[^.,;]*$/.test(before)) return true;
+    from = i + term.length;
+  }
+}
 
 function haystack(complaint: string, answers: Answer[]): string {
   return [complaint, ...answers.map((a) => a.answer)].join(" ").toLowerCase();
@@ -92,20 +120,20 @@ function haystack(complaint: string, answers: Answer[]): string {
 
 export function isNeurological(complaint: string, answers: Answer[]): boolean {
   const text = haystack(complaint, answers);
-  return NEURO_TERMS.some((t) => text.includes(t));
+  return NEURO_TERMS.some((t) => mentions(text, t));
 }
 
 export function isOrthopedicOrFall(complaint: string, bodyArea: string | undefined, answers: Answer[]): boolean {
   if (bodyArea === "bones_joints") return true;
   const text = haystack(complaint, answers);
-  return ORTHO_TERMS.some((t) => text.includes(t));
+  return ORTHO_TERMS.some((t) => mentions(text, t));
 }
 
 export function urgencyFor(complaint: string, answers: Answer[]): Urgency {
   if (isNeurological(complaint, answers)) return "neuro";
   const text = haystack(complaint, answers);
-  if (RED_FLAG_TERMS.some((t) => text.includes(t))) return "red_flag";
-  if (WATCH_TERMS.some((t) => text.includes(t))) return "watch";
+  if (RED_FLAG_TERMS.some((t) => mentions(text, t))) return "red_flag";
+  if (WATCH_TERMS.some((t) => mentions(text, t))) return "watch";
   return "routine";
 }
 
@@ -113,6 +141,7 @@ export function specialtyFor(complaint: string, patient: PatientProfile): Specia
   const text = complaint.toLowerCase();
   const age = ageOf(patient);
   if (age < 18) return "pediatrics";
+  if (/(heart|palpitat|chest|racing|irregular)/.test(text)) return "cardiology";
   if (/(allerg|hives|asthma|inhaler|nebuli|immun)/.test(text)) return "allergy_immunology";
   return "general";
 }
@@ -136,6 +165,7 @@ export function missingHistory(patient: PatientProfile): string[] {
   if (patient.allergies.length === 0 && !patient.noKnownAllergies) missing.push("allergies (or confirm none)");
   if (!patient.pastHistory.trim()) missing.push("past medical history");
   if (!patient.prescriptionHistory.trim()) missing.push("prescription history");
+  if (!patient.familyHistory?.trim()) missing.push("family history");
   return missing;
 }
 
@@ -148,11 +178,11 @@ const URGENCY_RANK: Record<Urgency, number> = { neuro: 0, red_flag: 1, watch: 2,
 /** Checks one new message (an answer or follow-up) and says which rule it trips, if any. */
 export function screenMessage(text: string): { urgency: Urgency; term?: string } {
   const t = text.toLowerCase();
-  const neuro = NEURO_TERMS.find((x) => t.includes(x));
+  const neuro = NEURO_TERMS.find((x) => mentions(t, x));
   if (neuro) return { urgency: "neuro", term: neuro };
-  const red = RED_FLAG_TERMS.find((x) => t.includes(x));
+  const red = RED_FLAG_TERMS.find((x) => mentions(t, x));
   if (red) return { urgency: "red_flag", term: red };
-  const watch = WATCH_TERMS.find((x) => t.includes(x));
+  const watch = WATCH_TERMS.find((x) => mentions(t, x));
   if (watch) return { urgency: "watch", term: watch };
   return { urgency: "routine" };
 }

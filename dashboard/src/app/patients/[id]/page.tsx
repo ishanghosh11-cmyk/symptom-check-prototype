@@ -58,6 +58,8 @@ async function HistoryView({
             <dd>{p.pastHistory || <span className="badge warn">Missing</span>}</dd>
             <dt>Prescription history</dt>
             <dd>{p.prescriptionHistory || <span className="badge warn">Missing</span>}</dd>
+            <dt>Family history</dt>
+            <dd>{p.familyHistory || <span className="badge warn">Missing</span>}</dd>
             <dt>Primary care doctor</dt>
             <dd>
               {p.pcpName ?? "None"}

@@ -2,7 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { allergyFamilies, prescriptionConflicts } from "@/lib/allergies";
-import type { Case, DoctorResult } from "@/lib/types";
+import { safetyWarnings } from "@/lib/interactions";
+import type { Case, DoctorResult, PatientProfile } from "@/lib/types";
 
 // Prototype: acts as the launch ER doctor. Real app: the signed-in doctor.
 const DOCTOR_ID = "doc-er";
@@ -14,6 +15,7 @@ interface Props {
   visitType: Case["visitType"];
   historyComplete: boolean;
   allergies: string[];
+  patient: PatientProfile;
   noKnownAllergies: boolean;
   historyMissing: string[];
   defaults: { assessment: string; plan: string; patientMessage: string };
@@ -154,6 +156,11 @@ export function CaseActions(props: Props) {
           </label>
         </div>
       )}
+      {safetyWarnings(prescription, props.patient).map((w) => (
+        <div key={w} className="alert" style={{ background: "#fff8c5", color: "#7d4e00" }}>
+          <strong>Check:</strong> {w}.
+        </div>
+      ))}
       <label>Message the patient will see</label>
       <textarea value={patientMessage} onChange={(e) => setPatientMessage(e.target.value)} />
 
