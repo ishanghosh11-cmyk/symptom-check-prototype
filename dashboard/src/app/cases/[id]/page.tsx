@@ -22,11 +22,14 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-      <p>
+      <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <Link href="/">Back to queue</Link>
+        <Link className="button" href={`/patients/${p.id}?from=${c.id}`}>
+          Patient history ({db.cases.filter((x) => x.patientId === p.id).length} visits)
+        </Link>
       </p>
       <h1>
-        {p.name} <span className="muted">· {ageOf(p)} y, {p.sex}, {p.state}</span>
+        {p.name} <span className="muted">· {ageOf(p)} y, {p.sex ?? "sex not given"}, {p.state}</span>
       </h1>
       <p style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <UrgencyBadge c={c} /> <StatusBadge c={c} />

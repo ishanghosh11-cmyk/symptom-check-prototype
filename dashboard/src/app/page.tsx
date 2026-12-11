@@ -56,7 +56,7 @@ async function Queue() {
                   <td>
                     <Link href={`/cases/${c.id}`}>{p.name}</Link>
                     <div className="muted">
-                      {ageOf(p)} y, {p.sex}, {p.state}
+                      {ageOf(p)} y, {p.sex ?? "sex not given"}, {p.state}
                     </div>
                   </td>
                   <td>{c.chiefComplaint}</td>

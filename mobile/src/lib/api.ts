@@ -4,10 +4,13 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000
 
 export type CaseStatus = "submitted" | "in_review" | "needs_info" | "video_requested" | "approved" | "referred";
 
+export type Sex = "female" | "male" | "intersex";
+
 export interface TestPatient {
   id: string;
   name: string;
   state: string;
+  sex: Sex | null;
   freeVisitsLeft: number;
   historyComplete: boolean;
 }
@@ -65,7 +68,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ complaint, bodyArea }),
     }),
-  submit: (input: { patientId: string; chiefComplaint: string; bodyArea?: string; answers: { question: string; answer: string }[] }) =>
+  submit: (input: { patientId: string; chiefComplaint: string; bodyArea?: string; answers: { question: string; answer: string }[]; sex?: Sex }) =>
     request<PatientCase>("/api/cases", { method: "POST", body: JSON.stringify(input) }),
   getCase: (id: string) => request<PatientCase>(`/api/cases/${id}`),
   answer: (id: string, answer: string) =>

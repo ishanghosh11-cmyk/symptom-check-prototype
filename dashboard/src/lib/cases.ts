@@ -11,7 +11,7 @@ import {
   urgencyFor,
 } from "./rules";
 import { newId, readDb, updateDb } from "./store";
-import type { Answer, Case } from "./types";
+import { SEXES, type Answer, type Case, type Sex } from "./types";
 
 export class CaseError extends Error {
   constructor(
@@ -28,6 +28,7 @@ export interface NewCaseInput {
   chiefComplaint: string;
   bodyArea?: string;
   answers: { question: string; answer: string }[];
+  sex?: Sex; // sent when the patient adds it on this visit
 }
 
 function startOfToday(): string {
@@ -43,6 +44,10 @@ export async function createCase(input: NewCaseInput): Promise<Case> {
   const c = await updateDb((db) => {
     const patient = db.patients.find((p) => p.id === input.patientId);
     if (!patient) throw new CaseError("Unknown patient", 404, "unknown_patient");
+    if (input.sex && SEXES.includes(input.sex)) patient.sex = input.sex;
+    if (!patient.sex) {
+      throw new CaseError("Please add your sex assigned at birth before sending your visit.", 400, "sex_required");
+    }
     if (!LAUNCH_STATES.includes(patient.state)) {
       throw new CaseError("We can only see patients in Texas right now.", 400, "state_not_supported");
     }

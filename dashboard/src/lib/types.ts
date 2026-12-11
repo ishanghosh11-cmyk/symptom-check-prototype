@@ -9,6 +9,9 @@ export type CaseStatus =
   | "approved" // doctor signed and sent a result
   | "referred"; // sent to in-person care
 
+export type Sex = "female" | "male" | "intersex";
+export const SEXES: Sex[] = ["female", "male", "intersex"];
+
 export type Urgency = "neuro" | "red_flag" | "routine";
 
 export type Specialty = "general" | "allergy_immunology" | "pediatrics" | "cardiology";
@@ -17,7 +20,7 @@ export interface PatientProfile {
   id: string;
   name: string;
   dateOfBirth: string; // YYYY-MM-DD
-  sex: "female" | "male" | "other";
+  sex?: Sex; // sex assigned at birth; every patient must add it before their first visit
   state: string; // two-letter code; Texas only at launch
   allergies: string[];
   medications: string[];

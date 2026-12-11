@@ -135,7 +135,7 @@ async function writeDraft(c: Case, patient: PatientProfile): Promise<AiDraft> {
 
 function caseText(c: Case, p: PatientProfile): string {
   return [
-    `Patient: ${ageOf(p)} years old, ${p.sex}, located in ${p.state}`,
+    `Patient: ${ageOf(p)} years old, ${p.sex ?? "sex not given"}, located in ${p.state}`,
     `Allergies: ${p.allergies.join(", ") || "none reported"}`,
     `Medications: ${p.medications.join(", ") || "none"}`,
     `Conditions: ${p.conditions.join(", ") || "none"}`,
@@ -209,7 +209,7 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
     source: "mock",
     model: "rule-based mock (set ANTHROPIC_API_KEY to use Claude)",
     promptVersion: PROMPT_VERSION,
-    summary: `${ageOf(p)}-year-old${p.sex === "female" || p.sex === "male" ? ` ${p.sex}` : ""} reporting: ${c.chiefComplaint}. ${c.answers
+    summary: `${ageOf(p)}-year-old${p.sex ? ` ${p.sex}` : ""} reporting: ${c.chiefComplaint}. ${c.answers
       .slice(0, 4)
       .map((a) => `${a.question} ${a.answer}.`)
       .join(" ")}`,
