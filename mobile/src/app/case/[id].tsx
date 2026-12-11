@@ -1,0 +1,108 @@
+import { useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Text, TextInput } from "react-native";
+import { api, type PatientCase } from "../../lib/api";
+import { statusLabel } from "../../lib/status";
+import { Banner, Button, Card, H1, P, Screen, colors, s } from "../../lib/ui";
+
+// Shows a visit's status and, once a doctor signs it, the result. The AI draft is never shown here.
+export default function CaseScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [c, setC] = useState<PatientCase | null>(null);
+  const [answer, setAnswer] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api
+      .getCase(id)
+      .then((x) => {
+        setC(x);
+        setError(null);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [id]);
+
+  // Prototype: poll every 5 seconds. The real app uses push notifications ("You have an update"), with no health details in them.
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  if (!c) return <Screen>{error ? <Banner tone="danger">{error}</Banner> : <ActivityIndicator />}</Screen>;
+
+  return (
+    <Screen>
+      <P muted>{c.chiefComplaint}</P>
+      <H1>{statusLabel(c)}</H1>
+
+      {(c.status === "submitted" || c.status === "in_review") &&
+        (c.urgency === "neuro" ? (
+          <Banner tone="neuro">Because you mentioned a nerve-related symptom, a doctor will start a video visit with you as soon as possible. If symptoms get worse, or you notice face drooping, arm weakness or slurred speech, call 911.</Banner>
+        ) : (
+          <Banner tone="info">A licensed doctor will review your visit. We&apos;ll let you know when there&apos;s an update.</Banner>
+        ))}
+
+      {c.status === "needs_info" && (
+        <Card>
+          <Text style={{ color: colors.muted }}>Your doctor asks</Text>
+          <P>{c.pendingQuestion}</P>
+          <TextInput style={[s.input, { minHeight: 80, textAlignVertical: "top" }]} multiline value={answer} onChangeText={setAnswer} placeholder="Your answer" />
+          <Button
+            title="Send answer"
+            busy={busy}
+            disabled={!answer.trim()}
+            onPress={async () => {
+              setBusy(true);
+              try {
+                setC(await api.answer(c.id, answer.trim()));
+                setAnswer("");
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+          <P muted>Your visit goes back to the top of the doctor&apos;s list as soon as you answer.</P>
+        </Card>
+      )}
+
+      {c.status === "video_requested" && (
+        <Card>
+          <P>Your doctor is ready to see you on video.</P>
+          <Button title="Join video visit" onPress={() => setError("Prototype: video calls aren't connected yet.")} />
+        </Card>
+      )}
+
+      {c.status === "approved" && c.result && (
+        <>
+          <Card>
+            <Text style={{ color: colors.muted }}>From {c.result.doctorName}</Text>
+            <P>{c.result.patientMessage}</P>
+          </Card>
+          <Card>
+            <Text style={{ color: colors.muted }}>Assessment</Text>
+            <P>{c.result.assessment}</P>
+            <Text style={{ color: colors.muted }}>What to do</Text>
+            <P>{c.result.plan}</P>
+            {c.result.prescription && (
+              <>
+                <Text style={{ color: colors.muted }}>Prescription</Text>
+                <P>{c.result.prescription}</P>
+              </>
+            )}
+          </Card>
+          <Banner tone="warn">Get seen in person or call 911 if you get worse, have trouble breathing, or develop new symptoms.</Banner>
+        </>
+      )}
+
+      {c.status === "referred" && (
+        <Banner tone="warn">{c.result?.patientMessage ?? c.referralReason ?? "Please get seen in person."}</Banner>
+      )}
+
+      {error && <Banner tone="danger">{error}</Banner>}
+    </Screen>
+  );
+}

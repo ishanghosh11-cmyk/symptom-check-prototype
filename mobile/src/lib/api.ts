@@ -1,0 +1,73 @@
+// Talks to the doctor dashboard's API. Set EXPO_PUBLIC_API_URL in mobile/.env to your computer's address,
+// for example http://192.168.1.20:3000, so the phone can reach it on the same Wi-Fi.
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+
+export type CaseStatus = "submitted" | "in_review" | "needs_info" | "video_requested" | "approved" | "referred";
+
+export interface TestPatient {
+  id: string;
+  name: string;
+  state: string;
+  freeVisitsLeft: number;
+  historyComplete: boolean;
+}
+
+export interface PatientCase {
+  id: string;
+  chiefComplaint: string;
+  status: CaseStatus;
+  urgency: "neuro" | "red_flag" | "routine";
+  visitType: "text" | "video";
+  fee: number;
+  answers: { question: string; answer: string; askedBy: "intake" | "doctor" }[];
+  pendingQuestion?: string;
+  referralReason?: string;
+  result?: {
+    doctorName: string;
+    assessment: string;
+    plan: string;
+    prescription?: string;
+    patientMessage: string;
+    signedAt: string;
+  };
+  createdAt: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public code?: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+    });
+  } catch {
+    throw new ApiError(`Can't reach the server at ${API_URL}. Is the dashboard running, and is your phone on the same Wi-Fi?`);
+  }
+  const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+  if (!res.ok) throw new ApiError(body.error ?? `Request failed (${res.status})`, body.code);
+  return body as T;
+}
+
+export const api = {
+  patients: () => request<TestPatient[]>("/api/patients"),
+  casesFor: (patientId: string) => request<PatientCase[]>(`/api/patients/${patientId}/cases`),
+  questions: (complaint: string, bodyArea?: string) =>
+    request<{ questions: string[] }>("/api/intake/questions", {
+      method: "POST",
+      body: JSON.stringify({ complaint, bodyArea }),
+    }),
+  submit: (input: { patientId: string; chiefComplaint: string; bodyArea?: string; answers: { question: string; answer: string }[] }) =>
+    request<PatientCase>("/api/cases", { method: "POST", body: JSON.stringify(input) }),
+  getCase: (id: string) => request<PatientCase>(`/api/cases/${id}`),
+  answer: (id: string, answer: string) =>
+    request<PatientCase>(`/api/cases/${id}/answer`, { method: "POST", body: JSON.stringify({ answer }) }),
+};

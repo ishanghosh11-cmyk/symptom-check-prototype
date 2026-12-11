@@ -1,0 +1,142 @@
+import { connection } from "next/server";
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { SPECIALTY_LABEL, StatusBadge, UrgencyBadge } from "@/components/badges";
+import { CaseActions } from "@/components/CaseActions";
+import { ageOf, historyCompleteForPrescribing } from "@/lib/rules";
+import { readDb } from "@/lib/store";
+
+async function CaseView({ params }: { params: Promise<{ id: string }> }) {
+  await connection(); // always read fresh data at request time
+  const { id } = await params;
+  const db = await readDb();
+  const c = db.cases.find((x) => x.id === id);
+  if (!c) notFound();
+  const p = db.patients.find((x) => x.id === c.patientId)!;
+  const d = c.aiDraft;
+  const historyOk = historyCompleteForPrescribing(p);
+
+  return (
+    <>
+      <p>
+        <Link href="/">Back to queue</Link>
+      </p>
+      <h1>
+        {p.name} <span className="muted">· {ageOf(p)} y, {p.sex}, {p.state}</span>
+      </h1>
+      <p style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <UrgencyBadge c={c} /> <StatusBadge c={c} />
+        <span className="badge">{SPECIALTY_LABEL[c.specialty]}</span>
+        <span className="badge">{c.fee === 0 ? "Free visit" : `$${c.fee} visit`}</span>
+        {c.visitType === "video" && <span className="badge neuro">Video visit</span>}
+      </p>
+
+      {c.urgency === "neuro" && (
+        <div className="alert neuro">
+          Neurological symptoms: start a video visit now or refer to in-person care. A text-only result can&apos;t be
+          sent for this case.
+        </div>
+      )}
+
+      <div className="grid2">
+        <section className="card">
+          <h3>Patient&apos;s own words</h3>
+          <dl className="qa">
+            <dt>Chief complaint</dt>
+            <dd>{c.chiefComplaint}</dd>
+          </dl>
+          {c.answers.map((a, i) => (
+            <dl className="qa" key={i}>
+              <dt>
+                {a.askedBy === "doctor" ? "You asked: " : ""}
+                {a.question}
+              </dt>
+              <dd>{a.answer}</dd>
+            </dl>
+          ))}
+          <h3 style={{ marginTop: 20 }}>Profile</h3>
+          <dl className="qa">
+            <dt>Allergies</dt>
+            <dd>{p.allergies.join(", ") || "None reported"}</dd>
+            <dt>Medications</dt>
+            <dd>{p.medications.join(", ") || "None"}</dd>
+            <dt>Conditions</dt>
+            <dd>{p.conditions.join(", ") || "None"}</dd>
+            <dt>Past medical history</dt>
+            <dd>{p.pastHistory || <span className="badge warn">Missing</span>}</dd>
+            <dt>Prescription history</dt>
+            <dd>{p.prescriptionHistory || <span className="badge warn">Missing</span>}</dd>
+            <dt>Primary care doctor</dt>
+            <dd>
+              {p.pcpName ?? "None"}
+              {p.pcpName && (p.pcpShareConsent ? " (consented to a report)" : " (no consent to share)")}
+            </dd>
+          </dl>
+        </section>
+
+        <section className="card">
+          <h3>AI draft, for you only</h3>
+          {!d ? (
+            <p className="muted">No AI draft for this case.</p>
+          ) : (
+            <>
+              <p className="muted" style={{ marginTop: 0, fontSize: 12 }}>
+                {d.source === "claude" ? `Claude (${d.model})` : d.model} · prompt {d.promptVersion}
+              </p>
+              <p>{d.summary}</p>
+              {d.redFlags.length > 0 && (
+                <>
+                  <strong>Red flags</strong>
+                  <ul className="tight">
+                    {d.redFlags.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <strong>Possible conditions</strong>
+              <ol className="tight">
+                {d.differential.map((x) => (
+                  <li key={x.condition} style={{ marginBottom: 6 }}>
+                    {x.condition} <span className="badge">{x.likelihood}</span>
+                    <div className="muted">{x.reasoning}</div>
+                  </li>
+                ))}
+              </ol>
+              <strong>Suggested plan</strong>
+              <p style={{ marginTop: 4 }}>{d.suggestedPlan}</p>
+            </>
+          )}
+        </section>
+      </div>
+
+      <section className="card" style={{ marginTop: 16 }}>
+        <h3>Your decision</h3>
+        <CaseActions
+          caseId={c.id}
+          status={c.status}
+          urgency={c.urgency}
+          visitType={c.visitType}
+          historyComplete={historyOk}
+          defaults={{
+            assessment: d?.differential[0]?.condition ?? "",
+            plan: d?.suggestedPlan ?? "",
+            patientMessage: d?.patientMessage ?? "",
+          }}
+          result={c.result}
+          pendingQuestion={c.pendingQuestion}
+          referralReason={c.referralReason}
+        />
+      </section>
+    </>
+  );
+}
+
+export default function CasePage({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <Suspense fallback={<p className="muted">Loading…</p>}>
+      <CaseView params={params} />
+    </Suspense>
+  );
+}

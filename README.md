@@ -1,0 +1,68 @@
+# Symptom Check: clickable prototype
+
+A patient describes symptoms on their iPhone, AI organizes the answers and drafts a possible assessment **for the doctor only**, and a licensed doctor reviews, edits and signs before anything reaches the patient.
+
+> **Prototype only. Use the made-up test patients. Do not enter real health information.** Real patient data needs the compliance work in the design doc first (lawyer review, Business Associate Agreements, a HIPAA-eligible database, sign-in and audit logs).
+
+## What's here
+
+| Folder | What it is |
+| --- | --- |
+| `mobile/` | Patient app for iPhone (and later Android), built with Expo and Expo Router |
+| `dashboard/` | Doctor dashboard and the shared API, built with Next.js |
+
+The rules from the design doc are in `dashboard/src/lib/rules.ts` and `dashboard/src/lib/cases.ts`:
+
+- **Emergency check first, no AI:** chest pain, trouble breathing, stroke signs and similar stop the visit with "Call 911"; thoughts of self-harm show 988.
+- **Falls and orthopedic problems** are referred to in-person care immediately.
+- **Neurological symptoms** jump to the top of the queue and need a video visit (or a referral) before any result can be sent.
+- **Queue order:** neurological, then other red flags, then cases where the patient just answered the doctor's question (back to the top, not the back of the line), then wait time.
+- **Texas only** at launch; doctors only see patients in states where they're licensed.
+- **5 free visits, then $15** (no real payment in the prototype).
+- **Prescribing is locked** until the patient's full medical and prescription history is on file.
+- **Primary care report:** with the patient's consent, a report is due to their primary care doctor within 72 hours (Texas rule).
+- **Daily limit:** 10 visits a day for the launch doctor; neurological cases are never turned away.
+- Patients never see the AI draft; the patient API strips it.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 20 or newer on your computer, and the free **Expo Go** app on your iPhone. Your phone and computer must be on the same Wi-Fi.
+
+**1. Start the doctor dashboard** (Terminal window 1):
+
+```bash
+cd dashboard
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. This is the doctor's view. "Reset test data" puts the sample cases back.
+
+**2. Start the patient app** (Terminal window 2):
+
+```bash
+cd mobile
+npm install
+cp .env.example .env      # then put your computer's Wi-Fi address in .env
+npx expo start
+```
+
+Scan the QR code with your iPhone camera; it opens in Expo Go.
+
+**3. Try the flow:** pick a test patient, start a visit, answer the questions, send it. Watch it appear in the dashboard queue, ask the patient a question, answer it on the phone, then sign and send a result.
+
+### Use real AI (optional)
+
+Without a key, the AI parts use a simple built-in mock so everything runs offline. To use Claude, put an Anthropic API key in `dashboard/.env.local`:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Model: `claude-opus-5-5`, with structured outputs so drafts always have the same fields, and server-side fallback turned on so a declined request is retried on another model. Keep using made-up patients until the Business Associate Agreement is signed.
+
+## Not built yet
+
+- Patient and doctor sign-in, audit log, encryption at rest (the prototype stores data in `dashboard/.data/db.json`)
+- Real video calls, push notifications, photo upload, payments, e-prescribing, the primary care report itself
+- Pediatric accounts (waiting on the pediatric ER doctor), specialist routing beyond a label

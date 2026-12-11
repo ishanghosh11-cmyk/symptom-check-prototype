@@ -1,0 +1,184 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import type { Case, DoctorResult } from "@/lib/types";
+
+// Prototype: acts as the launch ER doctor. Real app: the signed-in doctor.
+const DOCTOR_ID = "doc-er";
+
+interface Props {
+  caseId: string;
+  status: Case["status"];
+  urgency: Case["urgency"];
+  visitType: Case["visitType"];
+  historyComplete: boolean;
+  defaults: { assessment: string; plan: string; patientMessage: string };
+  result?: DoctorResult;
+  pendingQuestion?: string;
+  referralReason?: string;
+}
+
+export function CaseActions(props: Props) {
+  const router = useRouter();
+  const [assessment, setAssessment] = useState(props.defaults.assessment);
+  const [plan, setPlan] = useState(props.defaults.plan);
+  const [prescription, setPrescription] = useState("");
+  const [patientMessage, setPatientMessage] = useState(props.defaults.patientMessage);
+  const [question, setQuestion] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const act = async (action: object) => {
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/doctor/cases/${props.caseId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ doctorId: DOCTOR_ID, action }),
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setError(((await res.json()) as { error: string }).error);
+      return;
+    }
+    router.refresh();
+  };
+
+  // Mark the case as in review when a doctor opens it.
+  useEffect(() => {
+    if (props.status !== "submitted") return;
+    void fetch(`/api/doctor/cases/${props.caseId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ doctorId: DOCTOR_ID, action: { kind: "open" } }),
+    }).then(() => router.refresh());
+  }, [props.status, props.caseId, router]);
+
+  if (props.status === "approved" || props.status === "referred") {
+    return (
+      <div>
+        <p>
+          <strong>{props.status === "approved" ? "Sent to the patient" : "Referred to in-person care"}</strong>
+          {props.result && ` by ${props.result.doctorName} on ${new Date(props.result.signedAt).toLocaleString()}`}
+        </p>
+        {props.result ? (
+          <>
+            <p>
+              <strong>Assessment:</strong> {props.result.assessment}
+            </p>
+            <p>
+              <strong>Plan:</strong> {props.result.plan}
+            </p>
+            {props.result.prescription && (
+              <p>
+                <strong>Prescription:</strong> {props.result.prescription}
+              </p>
+            )}
+            <p>
+              <strong>Message to patient:</strong> {props.result.patientMessage}
+            </p>
+            {props.result.pcpReportDue && (
+              <div className="alert info">
+                Report to the patient&apos;s primary care doctor due by {new Date(props.result.pcpReportDue).toLocaleString()} (Texas 72-hour rule).
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="muted">{props.referralReason ?? "Referred automatically by the falls and orthopedic rule."}</p>
+        )}
+      </div>
+    );
+  }
+
+  if (props.status === "needs_info") {
+    return (
+      <p className="muted">
+        Waiting on the patient to answer: &ldquo;{props.pendingQuestion}&rdquo;. When they answer, this case goes back to the top of
+        your queue.
+      </p>
+    );
+  }
+
+  const neuroNeedsVideo = props.urgency === "neuro" && props.status !== "video_requested";
+
+  return (
+    <div>
+      {error && <div className="alert error">{error}</div>}
+      {props.status === "video_requested" && (
+        <div className="alert neuro">
+          Video visit requested. In the full app this opens a HIPAA-covered video call; here it is a placeholder. After the
+          call, write the result below and send it.
+        </div>
+      )}
+
+      <label>Assessment</label>
+      <input type="text" value={assessment} onChange={(e) => setAssessment(e.target.value)} />
+      <label>Plan</label>
+      <textarea value={plan} onChange={(e) => setPlan(e.target.value)} />
+      <label>
+        Prescription (optional)
+        {!props.historyComplete && " · locked until the patient's full medical and prescription history is on file"}
+      </label>
+      <input
+        type="text"
+        value={prescription}
+        disabled={!props.historyComplete}
+        placeholder={props.historyComplete ? "Drug, dose, quantity, pharmacy" : "Ask the patient for their history first"}
+        onChange={(e) => setPrescription(e.target.value)}
+      />
+      <label>Message the patient will see</label>
+      <textarea value={patientMessage} onChange={(e) => setPatientMessage(e.target.value)} />
+
+      <div className="actions">
+        <button
+          className="primary"
+          disabled={busy || neuroNeedsVideo || !assessment.trim() || !plan.trim()}
+          title={neuroNeedsVideo ? "Neurological cases need a video visit or a referral" : undefined}
+          onClick={() =>
+            act({
+              kind: "approve",
+              assessment,
+              plan,
+              prescription: prescription.trim() || undefined,
+              patientMessage,
+              edited:
+                assessment !== props.defaults.assessment ||
+                plan !== props.defaults.plan ||
+                patientMessage !== props.defaults.patientMessage ||
+                Boolean(prescription.trim()),
+            })
+          }
+        >
+          Sign and send to patient
+        </button>
+        {props.status !== "video_requested" && (
+          <button disabled={busy} onClick={() => act({ kind: "video" })}>
+            Start video visit
+          </button>
+        )}
+      </div>
+
+      <div className="grid2" style={{ marginTop: 16 }}>
+        <div>
+          <label>Ask the patient a question or for a photo</label>
+          <input type="text" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="e.g. Can you send a photo of the rash?" />
+          <div className="actions">
+            <button disabled={busy || !question.trim()} onClick={() => act({ kind: "ask", question })}>
+              Send question
+            </button>
+          </div>
+        </div>
+        <div>
+          <label>Refer to in-person care</label>
+          <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Where to go and why" />
+          <div className="actions">
+            <button className="danger" disabled={busy || !reason.trim()} onClick={() => act({ kind: "refer", reason })}>
+              Refer out
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

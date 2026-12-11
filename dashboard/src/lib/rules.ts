@@ -1,0 +1,120 @@
+// Fixed safety and business rules. These are plain code on purpose: no AI can talk them out of firing.
+import type { Answer, Case, PatientProfile, Specialty, Urgency } from "./types";
+
+export const LAUNCH_STATES = ["TX"];
+export const FREE_VISITS = 5;
+export const VISIT_FEE_USD = 15;
+// One ER doctor, 5 to 10 cases a day for now. Neurological cases are never turned away.
+export const DAILY_CASE_LIMIT = 10;
+
+const NEURO_TERMS = [
+  "numb",
+  "tingling",
+  "weakness",
+  "weak on one side",
+  "seizure",
+  "confus",
+  "worst headache",
+  "severe headache",
+  "vision",
+  "double vision",
+  "dizzy",
+  "vertigo",
+  "faint",
+  "passed out",
+  "slurred",
+  "memory",
+  "tremor",
+];
+
+const ORTHO_TERMS = [
+  "fell",
+  "fall",
+  "fracture",
+  "broken",
+  "sprain",
+  "twisted",
+  "joint",
+  "knee",
+  "ankle",
+  "wrist",
+  "shoulder",
+  "back injury",
+  "bone",
+  "dislocat",
+];
+
+const RED_FLAG_TERMS = ["fever of 103", "fever of 104", "blood", "wheez", "short of breath", "can't keep", "dehydrat"];
+
+function haystack(complaint: string, answers: Answer[]): string {
+  return [complaint, ...answers.map((a) => a.answer)].join(" ").toLowerCase();
+}
+
+export function isNeurological(complaint: string, answers: Answer[]): boolean {
+  const text = haystack(complaint, answers);
+  return NEURO_TERMS.some((t) => text.includes(t));
+}
+
+export function isOrthopedicOrFall(complaint: string, bodyArea: string | undefined, answers: Answer[]): boolean {
+  if (bodyArea === "bones_joints") return true;
+  const text = haystack(complaint, answers);
+  return ORTHO_TERMS.some((t) => text.includes(t));
+}
+
+export function urgencyFor(complaint: string, answers: Answer[]): Urgency {
+  if (isNeurological(complaint, answers)) return "neuro";
+  const text = haystack(complaint, answers);
+  if (RED_FLAG_TERMS.some((t) => text.includes(t))) return "red_flag";
+  return "routine";
+}
+
+export function specialtyFor(complaint: string, patient: PatientProfile): Specialty {
+  const text = complaint.toLowerCase();
+  const age = ageOf(patient);
+  if (age < 18) return "pediatrics";
+  if (/(allerg|hives|asthma|inhaler|nebuli|immun)/.test(text)) return "allergy_immunology";
+  return "general";
+}
+
+export function ageOf(patient: PatientProfile, now = new Date()): number {
+  const dob = new Date(patient.dateOfBirth);
+  let age = now.getFullYear() - dob.getFullYear();
+  const m = now.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) age--;
+  return age;
+}
+
+/** Texas store-and-forward care needs the patient's relevant records before a doctor prescribes. */
+export function historyCompleteForPrescribing(patient: PatientProfile): boolean {
+  return patient.pastHistory.trim().length > 0 && patient.prescriptionHistory.trim().length > 0;
+}
+
+export function feeForNextVisit(patient: PatientProfile): number {
+  return patient.freeVisitsUsed >= FREE_VISITS ? VISIT_FEE_USD : 0;
+}
+
+const URGENCY_RANK: Record<Urgency, number> = { neuro: 0, red_flag: 1, routine: 2 };
+
+/**
+ * Queue order from the design doc:
+ * 1. Neurological cases first, then other red flags.
+ * 2. Cases where the patient just answered a doctor's question go back to the top, not the back of the line.
+ * 3. Then by wait time, oldest first.
+ */
+export function sortQueue(cases: Case[]): Case[] {
+  return [...cases].sort((a, b) => {
+    const u = URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency];
+    if (u !== 0) return u;
+    const ar = a.returnedToTopAt ? 0 : 1;
+    const br = b.returnedToTopAt ? 0 : 1;
+    if (ar !== br) return ar - br;
+    if (a.returnedToTopAt && b.returnedToTopAt) return a.returnedToTopAt.localeCompare(b.returnedToTopAt);
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
+export const OPEN_STATUSES = ["submitted", "in_review", "video_requested"] as const;
+
+export function isOpen(c: Case): boolean {
+  return (OPEN_STATUSES as readonly string[]).includes(c.status);
+}

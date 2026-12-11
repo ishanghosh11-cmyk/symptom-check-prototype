@@ -1,0 +1,185 @@
+// Case lifecycle: create, doctor actions, patient answers. All fixed rules live in rules.ts.
+import { draftCase } from "./ai";
+import {
+  DAILY_CASE_LIMIT,
+  LAUNCH_STATES,
+  feeForNextVisit,
+  historyCompleteForPrescribing,
+  isOrthopedicOrFall,
+  specialtyFor,
+  urgencyFor,
+} from "./rules";
+import { newId, readDb, updateDb } from "./store";
+import type { Answer, Case } from "./types";
+
+export class CaseError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public code: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface NewCaseInput {
+  patientId: string;
+  chiefComplaint: string;
+  bodyArea?: string;
+  answers: { question: string; answer: string }[];
+}
+
+function startOfToday(): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+export async function createCase(input: NewCaseInput): Promise<Case> {
+  const now = new Date().toISOString();
+  const answers: Answer[] = input.answers.map((a) => ({ ...a, askedBy: "intake", at: now }));
+
+  const c = await updateDb((db) => {
+    const patient = db.patients.find((p) => p.id === input.patientId);
+    if (!patient) throw new CaseError("Unknown patient", 404, "unknown_patient");
+    if (!LAUNCH_STATES.includes(patient.state)) {
+      throw new CaseError("We can only see patients in Texas right now.", 400, "state_not_supported");
+    }
+
+    const urgency = urgencyFor(input.chiefComplaint, answers);
+    const orthopedic = isOrthopedicOrFall(input.chiefComplaint, input.bodyArea, answers);
+
+    // Daily limit for the one launch doctor. Neurological cases are never turned away.
+    const today = startOfToday();
+    const todaysCases = db.cases.filter((x) => x.createdAt >= today && x.status !== "referred").length;
+    if (!orthopedic && urgency !== "neuro" && todaysCases >= DAILY_CASE_LIMIT) {
+      throw new CaseError("Today's visits are full. The next opening is tomorrow morning.", 429, "daily_limit");
+    }
+
+    const fee = orthopedic ? 0 : feeForNextVisit(patient);
+    const created: Case = {
+      id: newId("case"),
+      patientId: patient.id,
+      chiefComplaint: input.chiefComplaint,
+      bodyArea: input.bodyArea,
+      status: orthopedic ? "referred" : "submitted",
+      urgency,
+      specialty: specialtyFor(input.chiefComplaint, patient),
+      visitType: urgency === "neuro" ? "video" : "text",
+      fee,
+      answers,
+      referralReason: orthopedic
+        ? "Falls and bone, joint or muscle problems need an in-person exam. Please visit urgent care or your doctor today. If you can't move or bear weight, or the pain is severe, go to the ER."
+        : undefined,
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (!orthopedic) patient.freeVisitsUsed += 1;
+    db.cases.push(created);
+    return created;
+  });
+
+  if (c.status === "referred") return c;
+
+  // Draft for the doctor. Done after the case is saved so a slow AI call never loses a case.
+  const db = await readDb();
+  const patient = db.patients.find((p) => p.id === c.patientId)!;
+  const draft = await draftCase(c, patient);
+  return updateDb((db2) => {
+    const saved = db2.cases.find((x) => x.id === c.id)!;
+    saved.aiDraft = draft;
+    saved.updatedAt = new Date().toISOString();
+    return saved;
+  });
+}
+
+export async function patientAnswers(caseId: string, answer: string): Promise<Case> {
+  return updateDb((db) => {
+    const c = db.cases.find((x) => x.id === caseId);
+    if (!c) throw new CaseError("Case not found", 404, "not_found");
+    if (c.status !== "needs_info" || !c.pendingQuestion) {
+      throw new CaseError("The doctor has no open question on this case.", 409, "no_question");
+    }
+    const now = new Date().toISOString();
+    c.answers.push({ question: c.pendingQuestion, answer, askedBy: "doctor", at: now });
+    c.pendingQuestion = undefined;
+    c.status = "submitted";
+    c.returnedToTopAt = now; // back to the top of the queue, not the back of the line
+    c.updatedAt = now;
+    return c;
+  });
+}
+
+export type DoctorAction =
+  | { kind: "open" }
+  | { kind: "approve"; assessment: string; plan: string; prescription?: string; patientMessage: string; edited: boolean }
+  | { kind: "ask"; question: string }
+  | { kind: "refer"; reason: string }
+  | { kind: "video" };
+
+export async function doctorAct(caseId: string, doctorId: string, action: DoctorAction): Promise<Case> {
+  return updateDb((db) => {
+    const c = db.cases.find((x) => x.id === caseId);
+    if (!c) throw new CaseError("Case not found", 404, "not_found");
+    const doctor = db.doctors.find((d) => d.id === doctorId);
+    if (!doctor) throw new CaseError("Unknown doctor", 404, "unknown_doctor");
+    const patient = db.patients.find((p) => p.id === c.patientId)!;
+    if (!doctor.licensedStates.includes(patient.state)) {
+      throw new CaseError("Doctor is not licensed in the patient's state.", 403, "not_licensed");
+    }
+    const now = new Date().toISOString();
+    c.updatedAt = now;
+
+    switch (action.kind) {
+      case "open":
+        if (c.status === "submitted") c.status = "in_review";
+        break;
+      case "ask":
+        c.status = "needs_info";
+        c.pendingQuestion = action.question;
+        c.returnedToTopAt = undefined;
+        break;
+      case "video":
+        c.status = "video_requested";
+        c.visitType = "video";
+        c.videoStartedAt = now;
+        break;
+      case "refer":
+        c.status = "referred";
+        c.referralReason = action.reason;
+        c.result = {
+          doctorId: doctor.id,
+          doctorName: doctor.name,
+          action: "referred",
+          assessment: "Needs in-person care",
+          plan: action.reason,
+          patientMessage: action.reason,
+          signedAt: now,
+        };
+        break;
+      case "approve": {
+        if (c.urgency === "neuro" && !c.videoStartedAt) {
+          throw new CaseError("Neurological cases need a video visit or a referral, not a text result.", 409, "neuro_needs_video");
+        }
+        if (action.prescription && !historyCompleteForPrescribing(patient)) {
+          throw new CaseError("Prescribing needs the patient's full medical and prescription history on file.", 409, "history_incomplete");
+        }
+        c.status = "approved";
+        c.result = {
+          doctorId: doctor.id,
+          doctorName: doctor.name,
+          action: action.edited ? "edited" : "approved",
+          assessment: action.assessment,
+          plan: action.plan,
+          prescription: action.prescription || undefined,
+          patientMessage: action.patientMessage,
+          signedAt: now,
+          pcpReportDue:
+            patient.pcpShareConsent && patient.pcpName ? new Date(Date.now() + 72 * 3600_000).toISOString() : undefined,
+        };
+        break;
+      }
+    }
+    return c;
+  });
+}

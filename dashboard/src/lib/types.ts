@@ -1,0 +1,103 @@
+// Shared data shapes for the prototype. Mirrors the data model in the design doc.
+// Every patient and case in this prototype is made up. Never put real health data here.
+
+export type CaseStatus =
+  | "submitted" // waiting in the doctor queue
+  | "in_review" // a doctor has it open
+  | "needs_info" // doctor asked the patient a question or for a photo
+  | "video_requested" // doctor wants a live video visit
+  | "approved" // doctor signed and sent a result
+  | "referred"; // sent to in-person care
+
+export type Urgency = "neuro" | "red_flag" | "routine";
+
+export type Specialty = "general" | "allergy_immunology" | "pediatrics" | "cardiology";
+
+export interface PatientProfile {
+  id: string;
+  name: string;
+  dateOfBirth: string; // YYYY-MM-DD
+  sex: "female" | "male" | "other";
+  state: string; // two-letter code; Texas only at launch
+  allergies: string[];
+  medications: string[];
+  conditions: string[];
+  pastHistory: string; // full medical history, required before prescribing
+  prescriptionHistory: string; // required before prescribing
+  pcpName?: string;
+  pcpShareConsent: boolean; // consent to send their primary care doctor a report
+  freeVisitsUsed: number;
+}
+
+export interface Doctor {
+  id: string;
+  name: string;
+  credentials: string;
+  specialty: Specialty;
+  licensedStates: string[];
+}
+
+export interface Answer {
+  question: string;
+  answer: string;
+  askedBy: "intake" | "doctor";
+  at: string; // ISO time
+}
+
+export interface DifferentialItem {
+  condition: string;
+  likelihood: "high" | "medium" | "low";
+  reasoning: string;
+}
+
+export interface AiDraft {
+  source: "claude" | "mock";
+  model: string;
+  promptVersion: string;
+  summary: string;
+  redFlags: string[];
+  differential: DifferentialItem[];
+  suggestedPlan: string;
+  patientMessage: string;
+  suggestedSpecialty: Specialty;
+  createdAt: string;
+}
+
+export interface DoctorResult {
+  doctorId: string;
+  doctorName: string;
+  action: "approved" | "edited" | "referred";
+  assessment: string;
+  plan: string;
+  prescription?: string;
+  patientMessage: string;
+  signedAt: string;
+  pcpReportDue?: string; // Texas: report to the primary care doctor within 72 hours, with consent
+}
+
+export interface Case {
+  id: string;
+  patientId: string;
+  chiefComplaint: string;
+  bodyArea?: string;
+  status: CaseStatus;
+  urgency: Urgency;
+  specialty: Specialty;
+  visitType: "text" | "video";
+  fee: number; // 0 for the first 5 visits, then $15
+  answers: Answer[];
+  aiDraft?: AiDraft;
+  pendingQuestion?: string;
+  returnedToTopAt?: string; // set when the patient answers a doctor's question
+  referralReason?: string;
+  videoStartedAt?: string; // neurological cases need a live video visit before a result is sent
+  result?: DoctorResult;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Db {
+  patients: PatientProfile[];
+  doctors: Doctor[];
+  cases: Case[];
+}
