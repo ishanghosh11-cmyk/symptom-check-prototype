@@ -109,6 +109,30 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
               </ol>
               <strong>Suggested plan</strong>
               <p style={{ marginTop: 4 }}>{d.suggestedPlan}</p>
+              <strong>Evidence from PubMed</strong>
+              {d.evidence && d.evidence.length > 0 ? (
+                d.evidence.map((g) => (
+                  <div key={g.condition} style={{ marginTop: 6 }}>
+                    <div className="muted">{g.condition}</div>
+                    <ul className="tight">
+                      {g.articles.map((a) => (
+                        <li key={a.pmid}>
+                          <a href={a.url} target="_blank" rel="noreferrer">
+                            {a.title}
+                          </a>{" "}
+                          <span className="muted">
+                            {a.journal} {a.year}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              ) : (
+                <p className="muted" style={{ marginTop: 4 }}>
+                  No PubMed results (or PubMed could not be reached).
+                </p>
+              )}
             </>
           )}
         </section>

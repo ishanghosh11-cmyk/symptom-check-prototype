@@ -50,6 +50,19 @@ export interface DifferentialItem {
   reasoning: string;
 }
 
+export interface EvidenceArticle {
+  pmid: string;
+  title: string;
+  journal: string;
+  year: string;
+  url: string;
+}
+
+export interface EvidenceGroup {
+  condition: string;
+  articles: EvidenceArticle[];
+}
+
 export interface AiDraft {
   source: "claude" | "mock";
   model: string;
@@ -60,6 +73,7 @@ export interface AiDraft {
   suggestedPlan: string;
   patientMessage: string;
   suggestedSpecialty: Specialty;
+  evidence?: EvidenceGroup[]; // PubMed guidelines and reviews for the top conditions
   createdAt: string;
 }
 

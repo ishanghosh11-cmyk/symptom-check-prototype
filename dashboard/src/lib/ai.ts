@@ -6,6 +6,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { evidenceFor } from "./evidence";
 import { ageOf } from "./rules";
 import type { AiDraft, Case, PatientProfile, Specialty } from "./types";
 
@@ -103,6 +104,13 @@ for the physician to edit. If information is missing, say what is missing rather
 Neurological symptoms, falls and orthopedic problems are referred out or seen by video, never managed by text.`;
 
 export async function draftCase(c: Case, patient: PatientProfile): Promise<AiDraft> {
+  const draft = await writeDraft(c, patient);
+  // Attach PubMed evidence so the doctor can check the reasoning against published guidance.
+  const evidence = await evidenceFor(draft.differential.map((d) => d.condition));
+  return { ...draft, evidence };
+}
+
+async function writeDraft(c: Case, patient: PatientProfile): Promise<AiDraft> {
   const now = new Date().toISOString();
   if (client) {
     try {

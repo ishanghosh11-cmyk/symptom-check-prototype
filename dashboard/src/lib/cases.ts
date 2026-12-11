@@ -1,5 +1,6 @@
 // Case lifecycle: create, doctor actions, patient answers. All fixed rules live in rules.ts.
 import { draftCase } from "./ai";
+import { evidenceFor } from "./evidence";
 import {
   DAILY_CASE_LIMIT,
   LAUNCH_STATES,
@@ -188,7 +189,17 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
 export async function ensureDraft(caseId: string): Promise<void> {
   const db = await readDb();
   const c = db.cases.find((x) => x.id === caseId);
-  if (!c || c.aiDraft || c.status === "approved" || c.status === "referred") return;
+  if (!c || c.status === "approved" || c.status === "referred") return;
+  if (c.aiDraft) {
+    // Drafts written before PubMed evidence was added get it on first open.
+    if (c.aiDraft.evidence !== undefined) return;
+    const evidence = await evidenceFor(c.aiDraft.differential.map((d) => d.condition));
+    await updateDb((db2) => {
+      const saved = db2.cases.find((x) => x.id === caseId);
+      if (saved?.aiDraft && saved.aiDraft.evidence === undefined) saved.aiDraft.evidence = evidence;
+    });
+    return;
+  }
   const patient = db.patients.find((p) => p.id === c.patientId);
   if (!patient) return;
   const draft = await draftCase(c, patient);
