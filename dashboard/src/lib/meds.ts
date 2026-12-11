@@ -7,6 +7,91 @@ const m = (name: string, dose: string, note?: string, alternative?: string): Med
 
 const TABLE: { match: RegExp; meds: MedSuggestion[] }[] = [
   {
+    match: /stevens-johnson/i,
+    meds: [m("Stop the suspected drug", "Now"), m("No medication by text", "ER today")],
+  },
+  {
+    match: /drug rash/i,
+    meds: [m("Stop amoxicillin", "Now; add to allergy list"), m("Cetirizine", "10 mg daily for itch", "Only once a severe reaction is ruled out")],
+  },
+  {
+    match: /viral rash/i,
+    meds: [m("No medication yet", "Rule out a drug reaction first")],
+  },
+  {
+    match: /blocked kidney stone|kidney stone without/i,
+    meds: [m("No medication by text", "ER for CT and labs")],
+  },
+  {
+    match: /pyelonephritis/i,
+    meds: [m("Cephalexin", "500 mg four times daily for 7 days", "Only if mild, no stone and able to drink", "Ciprofloxacin 500 mg twice daily for 7 days")],
+  },
+  {
+    match: /cystitis/i,
+    meds: [
+      m("Nitrofurantoin", "100 mg twice daily for 5 days", "Avoid if kidney function is poor", "Fosfomycin 3 g once"),
+      m("Phenazopyridine", "200 mg three times daily for 2 days", "Turns urine orange"),
+    ],
+  },
+  {
+    match: /sexually transmitted/i,
+    meds: [m("No medication yet", "Test first (gonorrhea and chlamydia)")],
+  },
+  {
+    match: /gastroenteritis|food poisoning/i,
+    meds: [m("Oral rehydration solution", "Small sips every 5 minutes"), m("Ondansetron", "4 mg every 8 hours as needed", "After exam if fluids are needed")],
+  },
+  {
+    match: /acute kidney injury/i,
+    meds: [m("Hold lisinopril and hydrochlorothiazide", "Until drinking normally and BMP checked")],
+  },
+  {
+    match: /keratitis|corneal/i,
+    meds: [m("No drops until examined", "Same-day eye doctor"), m("Stop contact lenses", "Until cleared")],
+  },
+  {
+    match: /conjunctivitis/i,
+    meds: [m("Ciprofloxacin eye drops", "1 to 2 drops every 2 hours while awake for 2 days, then every 4 hours", "Covers Pseudomonas in contact wearers")],
+  },
+  {
+    match: /herpes zoster|shingles/i,
+    meds: [
+      m("Valacyclovir", "1 g three times daily for 7 days", "Best within 72 hours of rash; adjust for kidney function"),
+      m("Acetaminophen", "650 mg every 6 hours as needed"),
+    ],
+  },
+  {
+    match: /contact dermatitis/i,
+    meds: [m("Triamcinolone 0.1% cream", "Twice daily for up to 2 weeks", "Not on the face")],
+  },
+  {
+    match: /cellulitis/i,
+    meds: [
+      m("Cephalexin", "500 mg four times daily for 5 days", "Penicillin allergy: check the reaction", "Clindamycin 300 mg four times daily"),
+      m("Doxycycline", "100 mg twice daily for 5 days", "Adds MRSA cover"),
+    ],
+  },
+  {
+    match: /^abscess/i,
+    meds: [m("No medication by text", "In person for drainage")],
+  },
+  {
+    match: /^blood clot in the leg/i,
+    meds: [m("No medication by text", "Leg ultrasound first")],
+  },
+  {
+    match: /gerd|reflux/i,
+    meds: [m("Omeprazole", "20 mg daily before breakfast for 8 weeks", undefined, "Famotidine 20 mg twice daily")],
+  },
+  {
+    match: /gastritis|ulcer/i,
+    meds: [m("Stop ibuprofen", "Use acetaminophen instead"), m("Omeprazole", "20 mg daily before breakfast")],
+  },
+  {
+    match: /gallbladder/i,
+    meds: [m("No medication yet", "Right upper abdominal ultrasound")],
+  },
+  {
     match: /neurolog|stroke|transient ischemic|nerve compression/i,
     meds: [m("No medication by text", "Video visit or ER first", "Neurological symptoms are not treated by text.")],
   },

@@ -12,7 +12,7 @@ import { ageOf, mentions } from "./rules";
 import type { AiDraft, Case, PatientProfile, Specialty } from "./types";
 
 const MODEL = "claude-opus-5-5";
-export const PROMPT_VERSION = "2026-12-11.5";
+export const PROMPT_VERSION = "2026-12-11.6";
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
@@ -178,6 +178,62 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       { condition: "Transient ischemic attack or stroke", likelihood: "low", reasoning: "Must be ruled out on video; any face droop, speech or arm weakness means 911." },
     ];
     plan = "Start a video visit now. Refer to the ER if any stroke signs, sudden onset, or worsening.";
+  } else if (/rash/.test(t) && /(sores in my mouth|mouth sores|blister|peel)/.test(t) && /(amoxicillin|antibiotic|started)/.test(t)) {
+    differential = [
+      { condition: "Stevens-Johnson syndrome (severe drug reaction)", likelihood: "medium", reasoning: "Spreading rash with mouth sores, burning eyes and blistering days after starting a new drug." },
+      { condition: "Drug rash from amoxicillin (non-severe)", likelihood: "medium", reasoning: "Common, but mouth sores and blisters are not part of a simple drug rash." },
+      { condition: "Viral rash", likelihood: "low", reasoning: "Only after a severe reaction is ruled out." },
+    ];
+    plan = "Stop amoxicillin now. ER today: mouth sores, eye symptoms and blisters after a new drug can be Stevens-Johnson syndrome. Add amoxicillin to the allergy list.";
+  } else if (/(groin|kidney|side that)/.test(t) && /(fever|chills)/.test(t)) {
+    differential = [
+      { condition: "Infected, blocked kidney stone", likelihood: "medium", reasoning: "Wave-like side pain to the groin with fever and chills: an infection behind a stone is an emergency." },
+      { condition: "Kidney infection (pyelonephritis)", likelihood: "high", reasoning: "Fever, chills, side pain and burning urination." },
+      { condition: "Kidney stone without infection", likelihood: "low", reasoning: "Fever makes a simple stone less likely." },
+    ];
+    plan = "ER today for urine test, blood tests and CT. Fever with a possible blocked stone can need urgent drainage. Not a text visit.";
+  } else if (/(burn|sting).{0,20}(pee|urinat)/.test(t)) {
+    differential = [
+      { condition: "Uncomplicated bladder infection (cystitis)", likelihood: "high", reasoning: "Burning and frequent urination without fever or side pain." },
+      { condition: "Sexually transmitted infection", likelihood: "low", reasoning: "Ask about discharge and new partners; test if yes." },
+      { condition: "Kidney infection (pyelonephritis)", likelihood: "low", reasoning: "Only if fever, side pain or vomiting develop." },
+    ];
+    plan = "Nitrofurantoin 100 mg twice daily for 5 days. No trimethoprim-sulfamethoxazole (sulfa allergy). Pregnancy test if any chance. Seen in person if fever, side pain or vomiting.";
+  } else if (/diarrh/.test(t)) {
+    differential = [
+      { condition: "Viral gastroenteritis with dehydration", likelihood: "high", reasoning: "Vomiting and diarrhea, can't keep fluids down, lightheaded when standing." },
+      { condition: "Acute kidney injury from dehydration and blood pressure medicines", likelihood: "medium", reasoning: "Lisinopril and hydrochlorothiazide plus fluid loss can hurt the kidneys." },
+      { condition: "Food poisoning", likelihood: "medium", reasoning: "Ask about shared meals and others sick." },
+    ];
+    plan = "Urgent care or ER today for IV fluids and a BMP: can't keep fluids down. Hold lisinopril and hydrochlorothiazide until drinking normally. Ondansetron only once seen.";
+  } else if (/eye/.test(t) && /contact/.test(t)) {
+    differential = [
+      { condition: "Contact lens keratitis (corneal infection or ulcer)", likelihood: "medium", reasoning: "Painful red eye with light sensitivity in a contact lens wearer who sleeps in lenses." },
+      { condition: "Conjunctivitis (pink eye)", likelihood: "medium", reasoning: "Common, but pain and light sensitivity are not typical." },
+      { condition: "Corneal scratch", likelihood: "low", reasoning: "Ask about something getting in the eye." },
+    ];
+    plan = "Remove lenses and don't wear them. Same-day eye doctor exam. No steroid eye drops. If pink eye only after exam: antibiotic drops that cover Pseudomonas (contact wearer).";
+  } else if (/(blister|shingles)/.test(t) && /(one side|left side|right side|band|forehead)/.test(t)) {
+    differential = [
+      { condition: "Shingles near the eye (herpes zoster ophthalmicus)", likelihood: /(nose|eye|forehead)/.test(t) ? "high" : "low", reasoning: "Rash on the forehead and tip of the nose means the eye nerve is involved." },
+      { condition: "Shingles (herpes zoster)", likelihood: "high", reasoning: "Burning pain on one side, then a band of blisters." },
+      { condition: "Contact dermatitis", likelihood: "low", reasoning: "Would itch more and not follow one nerve." },
+    ];
+    plan = "Valacyclovir 1 g three times daily for 7 days, started now. Same-day eye doctor exam because the rash reaches the nose. Pain control. Shingles vaccine after recovery.";
+  } else if (/(red|swollen|hot)/.test(t) && /(spreading|scrape|cut|bite)/.test(t)) {
+    differential = [
+      { condition: "Cellulitis (skin infection)", likelihood: "high", reasoning: "Red, hot, spreading skin after a scrape." },
+      { condition: "Abscess", likelihood: "low", reasoning: "Ask about a soft, pus-filled lump that may need draining." },
+      { condition: "Blood clot in the leg", likelihood: "low", reasoning: "Can look like cellulitis on the lower leg; consider if no break in the skin." },
+    ];
+    plan = "Mark the edge of the redness. Doxycycline 100 mg twice daily or clindamycin (penicillin allergy with hives). Elevate. Recheck in 48 hours; ER if red streaks, fever over 101 or fast spread. Check blood sugar (diabetes).";
+  } else if (/(heartburn|sour taste|acid|burning in my (upper )?stomach)/.test(t)) {
+    differential = [
+      { condition: "Gastroesophageal reflux (GERD)", likelihood: "high", reasoning: "Burning after meals, worse lying down, sour taste." },
+      { condition: "Gastritis or ulcer from ibuprofen", likelihood: "medium", reasoning: "Daily ibuprofen raises the risk; ask about black stools or vomiting blood." },
+      { condition: "Gallbladder disease", likelihood: "low", reasoning: "Ask about right upper pain after fatty meals." },
+    ];
+    plan = "Omeprazole 20 mg daily before breakfast for 8 weeks. Stop daily ibuprofen; use acetaminophen for cramps. In person if black stools, vomiting blood, trouble swallowing or weight loss.";
   } else if (/(asthma|wheez|inhaler|albuterol|nebuliz)/.test(t)) {
     specialty = "allergy_immunology";
     differential = [
@@ -194,7 +250,7 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       { condition: "Acute coronary syndrome", likelihood: "low", reasoning: "Any rest pain, sweating or new pattern means ER now." },
     ];
     plan = "Not a text visit: refer to the ER today for an ECG and troponin. Chew aspirin 325 mg if no allergy or bleeding risk, and call 911 for pain at rest.";
-  } else if (/(ankles|puffy|swollen legs)/.test(t)) {
+  } else if (/(ankles|swollen legs)/.test(t)) {
     specialty = "cardiology";
     differential = [
       { condition: "Viral upper respiratory infection", likelihood: "high", reasoning: "Cold symptoms for several days." },
@@ -285,7 +341,15 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       ...(/warfarin|coumadin/.test(p.medications.join(" ").toLowerCase()) && /(nose ?bleed|nosebleed)/.test(t)
         ? ["On warfarin with long nosebleeds: check INR today."]
         : []),
-      ...(/(ankles|puffy|swollen legs)/.test(t) ? ["New ankle swelling and fatigue: think heart failure, not just a cold."] : []),
+      ...(/(ankles|swollen legs)/.test(t) ? ["New ankle swelling and fatigue: think heart failure, not just a cold."] : []),
+      ...(/(sores in my mouth|mouth sores)/.test(t) && /rash/.test(t) ? ["Rash with mouth sores after a new drug: possible Stevens-Johnson syndrome. ER now."] : []),
+      ...(/(groin|side that)/.test(t) && /(fever|chills)/.test(t) ? ["Fever with possible kidney stone: an infected, blocked kidney is an emergency."] : []),
+      ...(/(lisinopril|hydrochlorothiazide)/.test(p.medications.join(" ").toLowerCase()) && /diarrh/.test(t)
+        ? ["Dehydrated on lisinopril and hydrochlorothiazide: kidney injury risk. Hold both and check a BMP."]
+        : []),
+      ...(/contact/.test(t) && /eye/.test(t) ? ["Contact lens wearer with a painful eye: rule out a corneal ulcer today. No steroid drops."] : []),
+      ...(/(nose)/.test(t) && /(blister|shingles)/.test(t) ? ["Shingles reaching the tip of the nose: the eye may be involved. Same-day eye exam."] : []),
+      ...(/ibuprofen|naproxen/.test(p.medications.join(" ").toLowerCase()) && /(heartburn|acid|stomach)/.test(t) ? ["Daily NSAID use with stomach burning: ask about black stools."] : []),
       ...(/(nose ?bleed|nosebleed|bloody nose)/.test(t)
         ? ["Frequent nosebleeds: ask how often, how long, nasal sprays, easy bruising or bleeding gums, blood thinners. Not explained by a cold alone."]
         : []),

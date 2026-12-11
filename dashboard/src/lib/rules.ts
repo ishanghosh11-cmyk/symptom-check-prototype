@@ -74,6 +74,9 @@ const RED_FLAG_TERMS = [
   "chest pressure",
   "heart racing",
   "palpitation",
+  "sores in my mouth",
+  "mouth sores",
+  "skin is peeling",
 ];
 
 // Watch: worth a closer look and a sooner review, but not an emergency on its own.
@@ -100,6 +103,12 @@ const WATCH_TERMS = [
   "few words",
   "racing",
   "skipping",
+  "vomit",
+  "threw up",
+  "spreading",
+  "blister",
+  "contacts",
+  "light hurts",
 ];
 
 /** True if `term` appears in `text` and isn't negated just before it ("no chest pain", "denies fever"). */
