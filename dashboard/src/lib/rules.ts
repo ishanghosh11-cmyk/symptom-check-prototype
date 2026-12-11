@@ -109,6 +109,9 @@ const WATCH_TERMS = [
   "blister",
   "contacts",
   "light hurts",
+  "without eating",
+  "haven't had a period",
+  "no period",
 ];
 
 /** True if `term` appears in `text` and isn't negated just before it ("no chest pain", "denies fever"). */

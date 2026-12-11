@@ -12,7 +12,7 @@ import { ageOf, mentions } from "./rules";
 import type { AiDraft, Case, PatientProfile, Specialty } from "./types";
 
 const MODEL = "claude-opus-5-5";
-export const PROMPT_VERSION = "2026-12-11.6";
+export const PROMPT_VERSION = "2026-12-11.7";
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
@@ -178,6 +178,15 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       { condition: "Transient ischemic attack or stroke", likelihood: "low", reasoning: "Must be ruled out on video; any face droop, speech or arm weakness means 911." },
     ];
     plan = "Start a video visit now. Refer to the ER if any stroke signs, sudden onset, or worsening.";
+  } else if (/period/.test(t) && /(eating|appetite|weight)/.test(t)) {
+    differential = [
+      { condition: "Eating disorder or low energy availability (functional hypothalamic amenorrhea)", likelihood: "high", reasoning: "Years without a period, days without eating, weight loss, low FSH, LH and estradiol with normal TSH and prolactin." },
+      { condition: "Iron deficiency anemia", likelihood: "high", reasoning: "Ferritin 5 and hemoglobin 10.6 with small red cells; explains some fatigue and brain fog." },
+      { condition: "Celiac disease", likelihood: "medium", reasoning: "Low iron that persists, poor appetite, and a sister with celiac disease." },
+      { condition: "Depression or anxiety with insomnia", likelihood: "medium", reasoning: "Poor sleep, low appetite and brain fog; screen gently, including for self-harm." },
+      { condition: "Thyroid or pituitary cause", likelihood: "low", reasoning: "TSH and prolactin are normal; pregnancy test negative." },
+    ];
+    plan = "In-person visit this week, not a text-only plan: weight, BMI, heart rate and standing blood pressure, temperature, ECG. Repeat BMP with magnesium and phosphorus (potassium 3.2, glucose 62). Celiac test (tTG-IgA). Gently screen for an eating disorder (SCOFF) and mood. Refer to an eating disorder team; bone density scan after 6 months without a period. Iron every other day. Don't start birth control just to bring periods back. ER now if fainting, heart rate under 50, or chest pain.";
   } else if (/rash/.test(t) && /(sores in my mouth|mouth sores|blister|peel)/.test(t) && /(amoxicillin|antibiotic|started)/.test(t)) {
     differential = [
       { condition: "Stevens-Johnson syndrome (severe drug reaction)", likelihood: "medium", reasoning: "Spreading rash with mouth sores, burning eyes and blistering days after starting a new drug." },
@@ -342,6 +351,10 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
         ? ["On warfarin with long nosebleeds: check INR today."]
         : []),
       ...(/(ankles|swollen legs)/.test(t) ? ["New ankle swelling and fatigue: think heart failure, not just a cold."] : []),
+      ...(/period/.test(t) && /(without eating|no appetite|lost)/.test(t)
+        ? ["Years without a period plus days without eating and weight loss: screen for an eating disorder. Check heart rate, standing blood pressure and electrolytes; refeeding risk if she starts eating more."]
+        : []),
+      ...(/period/.test(t) && /(without eating|no appetite)/.test(t) ? ["Ask gently about mood and self-harm. Brain fog and insomnia can come from low intake, low iron or depression."] : []),
       ...(/(sores in my mouth|mouth sores)/.test(t) && /rash/.test(t) ? ["Rash with mouth sores after a new drug: possible Stevens-Johnson syndrome. ER now."] : []),
       ...(/(groin|side that)/.test(t) && /(fever|chills)/.test(t) ? ["Fever with possible kidney stone: an infected, blocked kidney is an emergency."] : []),
       ...(/(lisinopril|hydrochlorothiazide)/.test(p.medications.join(" ").toLowerCase()) && /diarrh/.test(t)

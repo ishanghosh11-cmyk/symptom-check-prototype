@@ -7,6 +7,29 @@ const m = (name: string, dose: string, note?: string, alternative?: string): Med
 
 const TABLE: { match: RegExp; meds: MedSuggestion[] }[] = [
   {
+    match: /eating disorder|hypothalamic amenorrhea/i,
+    meds: [
+      m("No hormone pills to restart periods", "Treat the cause: nutrition and weight restoration", "Birth control hides the problem and doesn't protect bone"),
+      m("Multivitamin", "1 daily"),
+    ],
+  },
+  {
+    match: /iron deficiency/i,
+    meds: [m("Ferrous sulfate", "325 mg (65 mg iron) every other day, with vitamin C", "Constipation is common; recheck ferritin in 8 to 12 weeks", "IV iron if not absorbed or celiac")],
+  },
+  {
+    match: /celiac/i,
+    meds: [m("No medication", "tTG-IgA while still eating gluten")],
+  },
+  {
+    match: /depression or anxiety/i,
+    meds: [m("Sleep routine first", "Avoid sedative sleep pills while intake is low"), m("Therapy referral", "Consider an SSRI after an in-person assessment")],
+  },
+  {
+    match: /thyroid or pituitary/i,
+    meds: [m("No medication", "Labs already normal")],
+  },
+  {
     match: /stevens-johnson/i,
     meds: [m("Stop the suspected drug", "Now"), m("No medication by text", "ER today")],
   },
