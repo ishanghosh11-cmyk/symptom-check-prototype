@@ -179,7 +179,8 @@ export type DoctorAction =
   | { kind: "video" }
   | { kind: "order_labs"; tests: string[]; instructions?: string }
   | { kind: "lab_results"; labId?: string; tests?: string[]; results: LabResult[] }
-  | { kind: "reply_followup"; text: string };
+  | { kind: "reply_followup"; text: string }
+  | { kind: "set_priority"; urgency: Urgency; reason: string };
 
 function isOpenStatus(s: Case["status"]): boolean {
   return s === "submitted" || s === "in_review" || s === "video_requested";
@@ -278,6 +279,18 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
           c.returnedToTopAt = now;
         }
         c.aiDraft = undefined;
+        break;
+      }
+      case "set_priority": {
+        if (!["neuro", "red_flag", "watch", "routine"].includes(action.urgency)) {
+          throw new CaseError("Unknown priority", 400, "bad_priority");
+        }
+        if (!action.reason?.trim()) throw new CaseError("Add a short reason for the change.", 400, "reason_required");
+        if (action.urgency === c.urgency) break;
+        c.priorityChange = { from: c.urgency, to: action.urgency, reason: action.reason.trim(), by: doctor.name, at: now };
+        c.urgency = action.urgency;
+        c.escalation = undefined; // the doctor's call replaces the automatic one
+        if (action.urgency === "neuro") c.visitType = "video";
         break;
       }
       case "reply_followup": {

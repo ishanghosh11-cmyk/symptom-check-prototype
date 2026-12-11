@@ -6,9 +6,12 @@ import { SPECIALTY_LABEL, StatusBadge, UrgencyBadge } from "@/components/badges"
 import { CaseActions } from "@/components/CaseActions";
 import { LabWork } from "@/components/LabWork";
 import { FollowUps } from "@/components/FollowUps";
+import { PriorityControl } from "@/components/PriorityControl";
 import { ageOf, historyCompleteForPrescribing } from "@/lib/rules";
 import { ensureDraft, followUpOpen } from "@/lib/cases";
 import { readDb } from "@/lib/store";
+
+const label = (u: string) => ({ neuro: "Neuro", red_flag: "Urgent", watch: "Watch", routine: "Routine" })[u] ?? u;
 
 async function CaseView({ params }: { params: Promise<{ id: string }> }) {
   await connection(); // always read fresh data at request time
@@ -40,6 +43,13 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
         {c.visitType === "video" && <span className="badge neuro">Video visit</span>}
       </p>
 
+      {c.status !== "referred" && !c.patientClosedAt && <PriorityControl caseId={c.id} current={c.urgency} />}
+      {c.priorityChange && (
+        <div className="alert info">
+          {c.priorityChange.by} moved this case from {label(c.priorityChange.from)} to {label(c.priorityChange.to)}:{" "}
+          {c.priorityChange.reason} ({new Date(c.priorityChange.at).toLocaleString()}).
+        </div>
+      )}
       {c.escalation && (
         <div className="alert error">
           Moved up from {c.escalation.from.replace("_", " ")} to {c.escalation.to === "red_flag" ? "urgent" : c.escalation.to}:{" "}

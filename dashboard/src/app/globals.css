@@ -89,3 +89,9 @@ label.check input { margin-top: 3px; }
 .bubble { padding: 8px 12px; border-radius: 10px; margin: 6px 0; max-width: 80%; }
 .bubble.patient { background: #f1f3f5; }
 .bubble.doctor { background: #ddf4ff; margin-left: auto; }
+.priority { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.pill { padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; min-height: 32px; }
+.pill.on { background: #eef1f4; border-color: var(--ink); }
+.pill.neuro.on { background: #f3ecfd; color: var(--neuro); border-color: var(--neuro); }
+.pill.red.on { background: #ffebe9; color: var(--red); border-color: var(--red); }
+.pill.warn.on { background: #fff8c5; color: var(--amber); border-color: #d4a72c; }

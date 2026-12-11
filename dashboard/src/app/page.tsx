@@ -99,6 +99,11 @@ async function Queue() {
                     </span>
                     <span className="qcomplaint">{c.chiefComplaint}</span>
                     <span className="qmeta">
+                      {c.priorityChange && !c.escalation && (
+                        <span className="badge top" title={`${c.priorityChange.by}: ${c.priorityChange.reason}`}>
+                          Set by doctor
+                        </span>
+                      )}
                       {c.escalation && (
                         <span className="badge red" title={c.escalation.reason}>
                           Moved up

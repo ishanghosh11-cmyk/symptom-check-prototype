@@ -148,6 +148,8 @@ export interface Case {
   patientClosedAt?: string;
   // Set when a later answer, follow-up or lab result moved the case to a more urgent level.
   escalation?: { from: Urgency; to: Urgency; reason: string; at: string };
+  // Set when a doctor moves the case up or down by hand. Rules can still move it up again later.
+  priorityChange?: { from: Urgency; to: Urgency; reason: string; by: string; at: string };
   createdAt: string;
   updatedAt: string;
 }
