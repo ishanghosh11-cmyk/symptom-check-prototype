@@ -44,7 +44,24 @@ const ORTHO_TERMS = [
   "dislocat",
 ];
 
-const RED_FLAG_TERMS = ["fever of 103", "fever of 104", "blood", "wheez", "short of breath", "can't keep", "dehydrat"];
+const RED_FLAG_TERMS = [
+  "nosebleed",
+  "nose bleed",
+  "fever of 103",
+  "fever of 104",
+  "blood",
+  "wheez",
+  "short of breath",
+  "can't keep",
+  "dehydrat",
+  "lips",
+  "tongue",
+  "throat swelling",
+  "night sweat",
+  "sweaty at night",
+  "weight loss",
+  "lost weight",
+];
 
 function haystack(complaint: string, answers: Answer[]): string {
   return [complaint, ...answers.map((a) => a.answer)].join(" ").toLowerCase();

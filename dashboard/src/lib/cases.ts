@@ -1,5 +1,5 @@
 // Case lifecycle: create, doctor actions, patient answers. All fixed rules live in rules.ts.
-import { draftCase } from "./ai";
+import { draftCase, PROMPT_VERSION } from "./ai";
 import { evidenceFor } from "./evidence";
 import {
   DAILY_CASE_LIMIT,
@@ -190,7 +190,9 @@ export async function ensureDraft(caseId: string): Promise<void> {
   const db = await readDb();
   const c = db.cases.find((x) => x.id === caseId);
   if (!c || c.status === "approved" || c.status === "referred") return;
-  if (c.aiDraft) {
+  // Stand-in (mock) drafts from an older rule set are rebuilt on open.
+  const staleMock = c.aiDraft?.source === "mock" && c.aiDraft.promptVersion !== PROMPT_VERSION;
+  if (c.aiDraft && !staleMock) {
     // Drafts written before PubMed evidence was added get it on first open.
     if (c.aiDraft.evidence !== undefined) return;
     const evidence = await evidenceFor(c.aiDraft.differential.map((d) => d.condition));
@@ -205,6 +207,6 @@ export async function ensureDraft(caseId: string): Promise<void> {
   const draft = await draftCase(c, patient);
   await updateDb((db2) => {
     const saved = db2.cases.find((x) => x.id === caseId);
-    if (saved && !saved.aiDraft) saved.aiDraft = draft;
+    if (saved && (!saved.aiDraft || staleMock)) saved.aiDraft = draft;
   });
 }

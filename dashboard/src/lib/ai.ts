@@ -11,7 +11,7 @@ import { ageOf } from "./rules";
 import type { AiDraft, Case, PatientProfile, Specialty } from "./types";
 
 const MODEL = "claude-opus-5-5";
-const PROMPT_VERSION = "2026-12-11.1";
+export const PROMPT_VERSION = "2026-12-11.2";
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
@@ -160,7 +160,7 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       { condition: "Transient ischemic attack or stroke", likelihood: "low", reasoning: "Must be ruled out on video; any face droop, speech or arm weakness means 911." },
     ];
     plan = "Start a video visit now. Refer to the ER if any stroke signs, sudden onset, or worsening.";
-  } else if (/(asthma|wheez|inhaler)/.test(t)) {
+  } else if (/(asthma|wheez|inhaler|albuterol|nebuliz)/.test(t)) {
     specialty = "allergy_immunology";
     differential = [
       { condition: "Asthma exacerbation, mild to moderate", likelihood: "high", reasoning: "Known asthma, increased rescue inhaler use, night wheezing." },
@@ -168,6 +168,28 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       { condition: "Allergic trigger", likelihood: "low", reasoning: "Ask about new exposures or season." },
     ];
     plan = "Albuterol every 4 to 6 hours as needed or nebulizer treatments; consider a short controller step-up. ER if unable to speak in full sentences or no relief from rescue inhaler.";
+  } else if (/(hives|lip|tongue|throat swelling)/.test(t) && /(hives|shrimp|peanut|nut|ate|food|sting)/.test(t)) {
+    specialty = "allergy_immunology";
+    differential = [
+      { condition: "Acute urticaria from food allergy", likelihood: "high", reasoning: "Hives soon after a likely trigger food." },
+      { condition: "Early anaphylaxis", likelihood: "medium", reasoning: "Lip or mouth tingling is a second body system; ask about breathing, throat tightness, vomiting, dizziness." },
+      { condition: "Angioedema", likelihood: "low", reasoning: "Swelling of lips or tongue; check ACE inhibitor use." },
+    ];
+    plan = "If any trouble breathing, throat tightness, vomiting or fainting: epinephrine and 911. Otherwise non-sedating antihistamine, avoid the food, epinephrine auto-injector prescription, and allergist referral for testing.";
+  } else if (/(weeks|night sweat|weight loss|lost weight)/.test(t) && /cough/.test(t)) {
+    differential = [
+      { condition: "Medication-induced cough (ACE inhibitor)", likelihood: "medium", reasoning: "Check for lisinopril or other ACE inhibitor started or increased recently." },
+      { condition: "Post-viral cough", likelihood: "medium", reasoning: "Common after a cold, but should not cause night sweats or weight loss." },
+      { condition: "Pneumonia, tuberculosis or lung cancer", likelihood: "low", reasoning: "Night sweats, weight loss or smoking history need a chest X-ray and in-person exam." },
+    ];
+    plan = "Chest X-ray and in-person visit before any treatment. Ask about smoking, travel, TB exposure, blood in sputum. If on an ACE inhibitor, discuss switching with the PCP.";
+  } else if (/(sinus|facial pressure|teeth)/.test(t)) {
+    differential = [
+      { condition: "Viral rhinosinusitis", likelihood: "medium", reasoning: "Most sinus symptoms under 10 days are viral." },
+      { condition: "Acute bacterial sinusitis", likelihood: "medium", reasoning: "Consider if over 10 days, worsening after improving, or high fever with facial pain." },
+      { condition: "Allergic rhinitis", likelihood: "low", reasoning: "Ask about itching, sneezing and season." },
+    ];
+    plan = "Ask the patient for highest temperature, mucus color and any tooth or facial pain. If criteria met, amoxicillin-clavulanate; otherwise saline rinses and steroid nasal spray.";
   } else if (/(allerg|sneez|itch|hives)/.test(t)) {
     specialty = "allergy_immunology";
     differential = [
@@ -187,11 +209,16 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
     source: "mock",
     model: "rule-based mock (set ANTHROPIC_API_KEY to use Claude)",
     promptVersion: PROMPT_VERSION,
-    summary: `${ageOf(p)}-year-old ${p.sex} reporting: ${c.chiefComplaint}. ${c.answers
+    summary: `${ageOf(p)}-year-old${p.sex === "female" || p.sex === "male" ? ` ${p.sex}` : ""} reporting: ${c.chiefComplaint}. ${c.answers
       .slice(0, 4)
       .map((a) => `${a.question} ${a.answer}.`)
       .join(" ")}`,
-    redFlags: c.urgency === "routine" ? [] : ["Flagged by rules: review first"],
+    redFlags: [
+      ...(c.urgency === "routine" ? [] : ["Flagged by rules: review first"]),
+      ...(/(nose ?bleed|nosebleed|bloody nose)/.test(t)
+        ? ["Frequent nosebleeds: ask how often, how long, nasal sprays, easy bruising or bleeding gums, blood thinners. Not explained by a cold alone."]
+        : []),
+    ],
     differential,
     suggestedPlan: plan,
     patientMessage: "Based on what you told us, this looks like it can be treated at home. Here is what to do, and when to get seen in person.",
