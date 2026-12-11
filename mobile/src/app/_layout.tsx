@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { UpdateWatcher } from "../lib/notify";
 import { VisitProvider } from "../lib/visit";
 
 export default function RootLayout() {
@@ -16,6 +17,7 @@ export default function RootLayout() {
         <Stack.Screen name="stop" options={{ title: "", headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="case/[id]" options={{ title: "Visit" }} />
       </Stack>
+      <UpdateWatcher />
     </VisitProvider>
   );
 }

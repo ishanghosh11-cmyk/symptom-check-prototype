@@ -1,0 +1,136 @@
+// Tells the patient right away when the doctor needs something from them or has sent a result.
+// Prototype: the app checks for updates every 10 seconds while it's open or recently in the background,
+// and shows a phone notification plus an in-app banner. The real app sends true push notifications from
+// the server (Expo push service), so they arrive even when the app is closed.
+// Notifications never include health details, only "you have an update", because lock screens are visible.
+import * as Notifications from "expo-notifications";
+import { router } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { Platform, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { api, type CaseStatus } from "./api";
+import { colors } from "./ui";
+import { useVisit } from "./visit";
+
+const POLL_MS = 10_000;
+
+const MESSAGES: Partial<Record<CaseStatus, { title: string; body: string }>> = {
+  needs_info: { title: "Your doctor has a question for you", body: "Tap to answer. Answering quickly keeps your visit at the top of the list." },
+  video_requested: { title: "Your doctor is ready for a video visit", body: "Tap to join now." },
+  awaiting_labs: { title: "Your doctor ordered lab work", body: "Tap to see which tests and find a Quest location." },
+  approved: { title: "Your doctor's answer is ready", body: "Tap to read it." },
+  referred: { title: "Please get seen in person", body: "Tap for details." },
+};
+
+if (Platform.OS !== "web") {
+  // Show the notification even when the app is open.
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+}
+
+export async function askNotificationPermission(): Promise<void> {
+  if (Platform.OS === "web") {
+    if (typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
+    return;
+  }
+  const { status } = await Notifications.getPermissionsAsync();
+  if (status !== "granted") await Notifications.requestPermissionsAsync();
+}
+
+async function notify(caseId: string, msg: { title: string; body: string }) {
+  if (Platform.OS === "web") {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      const n = new Notification(msg.title, { body: msg.body });
+      n.onclick = () => router.push(`/case/${caseId}`);
+    }
+    return;
+  }
+  await Notifications.scheduleNotificationAsync({ content: { ...msg, data: { caseId } }, trigger: null });
+}
+
+/** Watches the signed-in patient's visits and alerts them when the doctor acts. Mount once, in the root layout. */
+export function UpdateWatcher() {
+  const { patient } = useVisit();
+  const seen = useRef<Map<string, CaseStatus> | null>(null);
+  const [banner, setBanner] = useState<{ caseId: string; title: string } | null>(null);
+  const insets = useSafeAreaInsets();
+
+  // Tapping a phone notification opens that visit.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      const caseId = r.notification.request.content.data?.caseId;
+      if (typeof caseId === "string") router.push(`/case/${caseId}`);
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    seen.current = null;
+    if (!patient) return;
+    let stopped = false;
+    const check = async () => {
+      try {
+        const cases = await api.casesFor(patient.id);
+        if (stopped) return;
+        const prev = seen.current;
+        seen.current = new Map(cases.map((c) => [c.id, c.status]));
+        if (!prev) return; // first load is the baseline, not news
+        for (const c of cases) {
+          const msg = MESSAGES[c.status];
+          if (msg && prev.get(c.id) !== c.status) {
+            setBanner({ caseId: c.id, title: msg.title });
+            await notify(c.id, msg);
+          }
+        }
+      } catch {
+        // Offline or server restarting; try again next time.
+      }
+    };
+    check();
+    const t = setInterval(check, POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+    };
+  }, [patient]);
+
+  if (!banner) return null;
+  return (
+    <View pointerEvents="box-none" style={{ position: "absolute", top: insets.top + 8, left: 12, right: 12, alignItems: "center" }}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          router.push(`/case/${banner.caseId}`);
+          setBanner(null);
+        }}
+        style={{
+          width: "100%",
+          maxWidth: 640,
+          backgroundColor: colors.accent,
+          borderRadius: 12,
+          padding: 14,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+          shadowColor: "#000",
+          shadowOpacity: 0.2,
+          shadowRadius: 8,
+          elevation: 4,
+        }}
+      >
+        <Text style={{ color: "#fff", fontWeight: "700", flex: 1 }}>{banner.title}</Text>
+        <Text style={{ color: "#fff" }}>Open</Text>
+        <Pressable accessibilityLabel="Dismiss" onPress={() => setBanner(null)} hitSlop={12}>
+          <Text style={{ color: "#fff", fontSize: 18 }}>×</Text>
+        </Pressable>
+      </Pressable>
+    </View>
+  );
+}

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { api, ApiError, type TestPatient } from "../lib/api";
 import { Banner, Button, Card, Choice, H1, P, Screen } from "../lib/ui";
+import { askNotificationPermission } from "../lib/notify";
 import { useVisit } from "../lib/visit";
 
 export default function Welcome() {
@@ -42,6 +43,7 @@ export default function Welcome() {
           title={`${p.name}${p.testScenario ? ` · ${p.testScenario}` : ""}`}
           onPress={() => {
             setPatient(p);
+            void askNotificationPermission(); // so we can tell them the moment the doctor replies
             router.replace("/home");
           }}
         />
