@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { api, type PatientCase } from "../lib/api";
 import { statusShort, statusTone } from "../lib/status";
-import { Avatar, Banner, Button, Card, Grid, H1, P, Pill, PressableCard, Row, SectionTitle, Screen, colors, initials, useLayout } from "../lib/ui";
+import { Avatar, Banner, Button, Card, Divider, Grid, H1, P, Pill, PressableCard, Row, SectionTitle, Screen, colors, initials, useLayout } from "../lib/ui";
 import { useVisit } from "../lib/visit";
 
 const ACTIVE = (c: PatientCase) => !(c.status === "approved" && c.patientClosedAt) && c.status !== "referred";
@@ -116,6 +116,13 @@ export default function Home() {
               : "Needed before your doctor can prescribe medicine."
           }
           onPress={() => router.push("/history")}
+        />
+        <Divider />
+        <Row
+          leading={<Avatar text="🔒" size={40} tone="neutral" />}
+          title="Privacy"
+          subtitle="How we protect your information, and your rights in every state."
+          onPress={() => router.push("/privacy")}
         />
       </Card>
 

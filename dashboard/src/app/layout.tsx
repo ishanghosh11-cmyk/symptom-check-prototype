@@ -22,6 +22,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </span>
         </header>
         <main className="page">{children}</main>
+        <footer className="page muted" style={{ fontSize: 13 }}>
+          <Link href="/privacy">Privacy Policy</Link>
+        </footer>
       </body>
     </html>
   );

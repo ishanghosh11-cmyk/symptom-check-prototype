@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { api, ApiError, type TestPatient } from "../lib/api";
 import { askNotificationPermission } from "../lib/notify";
 import { Avatar, Banner, Card, Choice, Eyebrow, Grid, H1, P, PressableCard, SectionTitle, Screen, colors, initials, useLayout } from "../lib/ui";
@@ -51,10 +51,13 @@ export default function Welcome() {
       </Banner>
 
       <Choice
-        label="I understand a doctor reviews my visit, AI helps organize my answers, and this is not for emergencies."
+        label="I understand a doctor reviews my visit, AI helps organize my answers, and this is not for emergencies. I have read the Privacy Policy."
         selected={consent}
         onPress={() => setConsent(!consent)}
       />
+      <Pressable accessibilityRole="link" onPress={() => router.push("/privacy")} hitSlop={8} style={{ alignSelf: "flex-start" }}>
+        <Text style={{ color: colors.accent, fontWeight: "600", fontSize: 15 }}>Read the Privacy Policy ›</Text>
+      </Pressable>
 
       <SectionTitle>Choose a test patient</SectionTitle>
       <Banner tone="warn">Prototype: made-up patients only. Do not enter real health information.</Banner>

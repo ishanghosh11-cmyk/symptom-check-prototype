@@ -101,3 +101,10 @@ ul.meds { margin: 6px 0 4px; padding-left: 16px; font-size: 14px; }
 ul.meds li { margin: 3px 0; }
 ul.meds .med-name { font-weight: 600; }
 ul.meds li.conflict .med-name, ul.meds li.conflict > span:not(.muted) { text-decoration: line-through; color: var(--red); }
+.alert.warn { background: #fff8c5; color: #7d4e00; }
+.privacy { max-width: 760px; margin: 0 auto; line-height: 1.6; }
+.privacy h1 { font-size: 28px; margin: 4px 0 12px; }
+.privacy h2 { font-size: 20px; margin: 28px 0 8px; scroll-margin-top: 16px; }
+.privacy ul, .privacy ol { padding-left: 22px; }
+.privacy li { margin: 4px 0; }
+.privacy nav ol { columns: 2; margin: 8px 0 0; }
