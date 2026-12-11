@@ -11,7 +11,8 @@ import {
   urgencyFor,
 } from "./rules";
 import { newId, readDb, updateDb } from "./store";
-import { SEXES, type Answer, type Case, type Sex } from "./types";
+import { LAB_NAME } from "./labs";
+import { SEXES, type Answer, type Case, type LabResult, type Sex } from "./types";
 
 export class CaseError extends Error {
   constructor(
@@ -122,7 +123,13 @@ export type DoctorAction =
   | { kind: "approve"; assessment: string; plan: string; prescription?: string; patientMessage: string; edited: boolean }
   | { kind: "ask"; question: string }
   | { kind: "refer"; reason: string }
-  | { kind: "video" };
+  | { kind: "video" }
+  | { kind: "order_labs"; tests: string[]; instructions?: string }
+  | { kind: "lab_results"; labId?: string; tests?: string[]; results: LabResult[] };
+
+function isOpenStatus(s: Case["status"]): boolean {
+  return s === "submitted" || s === "in_review" || s === "video_requested";
+}
 
 export async function doctorAct(caseId: string, doctorId: string, action: DoctorAction): Promise<Case> {
   return updateDb((db) => {
@@ -164,6 +171,59 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
           signedAt: now,
         };
         break;
+      case "order_labs": {
+        if (action.tests.length === 0) throw new CaseError("Pick at least one test.", 400, "no_tests");
+        c.labs = [
+          ...(c.labs ?? []),
+          {
+            id: newId("lab"),
+            lab: LAB_NAME,
+            tests: action.tests,
+            instructions: action.instructions?.trim() || undefined,
+            source: "ordered",
+            status: "ordered",
+            orderedBy: doctor.name,
+            orderedAt: now,
+          },
+        ];
+        if (isOpenStatus(c.status)) {
+          c.status = "awaiting_labs";
+          c.returnedToTopAt = undefined;
+        }
+        break;
+      }
+      case "lab_results": {
+        const results = action.results.filter((x) => x.test.trim() && x.value.trim());
+        if (results.length === 0) throw new CaseError("Enter at least one result.", 400, "no_results");
+        const order = action.labId ? c.labs?.find((l) => l.id === action.labId) : undefined;
+        if (action.labId && !order) throw new CaseError("Lab order not found", 404, "lab_not_found");
+        if (order) {
+          order.results = results;
+          order.status = "resulted";
+          order.resultedAt = now;
+        } else {
+          c.labs = [
+            ...(c.labs ?? []),
+            {
+              id: newId("lab"),
+              lab: LAB_NAME,
+              tests: action.tests?.length ? action.tests : [...new Set(results.map((x) => x.test))],
+              source: "outside",
+              status: "resulted",
+              orderedAt: now,
+              results,
+              resultedAt: now,
+            },
+          ];
+        }
+        // All ordered labs back: the case returns to the top of the queue with a fresh AI draft.
+        if (c.status === "awaiting_labs" && !(c.labs ?? []).some((l) => l.status === "ordered")) {
+          c.status = "submitted";
+          c.returnedToTopAt = now;
+        }
+        c.aiDraft = undefined;
+        break;
+      }
       case "approve": {
         if (c.urgency === "neuro" && !c.videoStartedAt) {
           throw new CaseError("Neurological cases need a video visit or a referral, not a text result.", 409, "neuro_needs_video");

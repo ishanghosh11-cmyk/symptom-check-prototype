@@ -217,6 +217,23 @@ export function seedDb(): Db {
           patientMessage: "This looks like seasonal allergies.",
           signedAt: hoursAgo(24 * 200 - 2),
         },
+        labs: [
+          {
+            id: "lab-0902",
+            lab: "Quest Diagnostics",
+            tests: ["Environmental allergy panel (specific IgE)"],
+            source: "ordered",
+            status: "resulted",
+            orderedBy: "Dr. Test ER",
+            orderedAt: hoursAgo(24 * 200),
+            results: [
+              { test: "Oak IgE", value: "3.2", unit: "kU/L", range: "<0.10", flag: "high" },
+              { test: "Dust mite IgE", value: "0.45", unit: "kU/L", range: "<0.10", flag: "high" },
+              { test: "Cat dander IgE", value: "<0.10", unit: "kU/L", range: "<0.10", flag: "normal" },
+            ],
+            resultedAt: hoursAgo(24 * 198),
+          },
+        ],
         createdAt: hoursAgo(24 * 200),
         updatedAt: hoursAgo(24 * 200 - 2),
       },

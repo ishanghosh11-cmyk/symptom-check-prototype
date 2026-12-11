@@ -2,7 +2,17 @@
 // for example http://192.168.1.20:3000, so the phone can reach it on the same Wi-Fi.
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
 
-export type CaseStatus = "submitted" | "in_review" | "needs_info" | "video_requested" | "approved" | "referred";
+export type CaseStatus = "submitted" | "in_review" | "needs_info" | "video_requested" | "awaiting_labs" | "approved" | "referred";
+
+export interface LabOrder {
+  id: string;
+  lab: string;
+  tests: string[];
+  instructions?: string;
+  source: "ordered" | "outside";
+  status: "ordered" | "resulted";
+  results?: { test: string; value: string; unit: string; range: string; flag: "normal" | "high" | "low" | "abnormal" }[];
+}
 
 export type Sex = "female" | "male" | "intersex";
 
@@ -26,6 +36,7 @@ export interface PatientCase {
   answers: { question: string; answer: string; askedBy: "intake" | "doctor" }[];
   pendingQuestion?: string;
   referralReason?: string;
+  labs?: LabOrder[];
   result?: {
     doctorName: string;
     assessment: string;

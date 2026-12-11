@@ -6,6 +6,7 @@ export type CaseStatus =
   | "in_review" // a doctor has it open
   | "needs_info" // doctor asked the patient a question or for a photo
   | "video_requested" // doctor wants a live video visit
+  | "awaiting_labs" // doctor ordered lab work; comes back to the top when results arrive
   | "approved" // doctor signed and sent a result
   | "referred"; // sent to in-person care
 
@@ -83,6 +84,27 @@ export interface AiDraft {
   createdAt: string;
 }
 
+export interface LabResult {
+  test: string; // component, e.g. "Hemoglobin"
+  value: string;
+  unit: string;
+  range: string; // reference range
+  flag: "normal" | "high" | "low" | "abnormal";
+}
+
+export interface LabOrder {
+  id: string;
+  lab: string; // "Quest Diagnostics"
+  tests: string[];
+  instructions?: string; // e.g. fasting
+  source: "ordered" | "outside"; // ordered here, or results the patient already had
+  status: "ordered" | "resulted";
+  orderedBy?: string;
+  orderedAt: string;
+  results?: LabResult[];
+  resultedAt?: string;
+}
+
 export interface DoctorResult {
   doctorId: string;
   doctorName: string;
@@ -112,6 +134,7 @@ export interface Case {
   referralReason?: string;
   videoStartedAt?: string; // neurological cases need a live video visit before a result is sent
   result?: DoctorResult;
+  labs?: LabOrder[];
   createdAt: string;
   updatedAt: string;
 }

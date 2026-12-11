@@ -7,6 +7,8 @@ export function statusLabel(c: PatientCase): string {
       return c.urgency === "neuro" ? "A doctor will start a video visit soon" : "Waiting for a doctor";
     case "needs_info":
       return "The doctor has a question for you";
+    case "awaiting_labs":
+      return "Your doctor ordered lab work";
     case "video_requested":
       return "The doctor wants a video visit now";
     case "approved":

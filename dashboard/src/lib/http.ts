@@ -5,7 +5,9 @@ import type { Case } from "./types";
 export function patientView(c: Case) {
   const { aiDraft: _hidden, ...rest } = c;
   void _hidden;
-  return rest;
+  // Lab values reach the patient only with the doctor's signed result, so they come with an explanation.
+  const labs = c.labs?.map(({ results, ...l }) => (c.status === "approved" ? { ...l, results } : l));
+  return { ...rest, labs };
 }
 
 export function errorResponse(err: unknown): Response {

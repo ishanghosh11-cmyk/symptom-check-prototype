@@ -1,9 +1,11 @@
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Text, TextInput } from "react-native";
+import { ActivityIndicator, Linking, Text, TextInput } from "react-native";
 import { api, type PatientCase } from "../../lib/api";
 import { statusLabel } from "../../lib/status";
 import { Banner, Button, Card, H1, P, Screen, colors, s } from "../../lib/ui";
+
+const QUEST_LOCATOR = "https://appointment.questdiagnostics.com/patient/find-location";
 
 // Shows a visit's status and, once a doctor signs it, the result. The AI draft is never shown here.
 export default function CaseScreen() {
@@ -75,6 +77,31 @@ export default function CaseScreen() {
           <Button title="Join video visit" onPress={() => setError("Prototype: video calls aren't connected yet.")} />
         </Card>
       )}
+
+      {(c.labs ?? []).filter((l) => l.source === "ordered").map((l) => (
+        <Card key={l.id}>
+          <Text style={{ color: colors.muted }}>Lab work at {l.lab}</Text>
+          {l.tests.map((t) => (
+            <P key={t}>• {t}</P>
+          ))}
+          {l.instructions && <P muted>{l.instructions}</P>}
+          {l.status === "ordered" ? (
+            <>
+              <P muted>Bring a photo ID. Your doctor will review the results as soon as they come in.</P>
+              <Button kind="secondary" title="Find a Quest location" onPress={() => Linking.openURL(QUEST_LOCATOR)} />
+            </>
+          ) : l.results ? (
+            l.results.map((x, i) => (
+              <P key={i}>
+                {x.test}: {x.value} {x.unit}
+                {x.flag !== "normal" ? ` (${x.flag})` : ""}
+              </P>
+            ))
+          ) : (
+            <P muted>Results are in. Your doctor is reviewing them.</P>
+          )}
+        </Card>
+      ))}
 
       {c.status === "approved" && c.result && (
         <>

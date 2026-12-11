@@ -11,7 +11,7 @@ import { ageOf } from "./rules";
 import type { AiDraft, Case, PatientProfile, Specialty } from "./types";
 
 const MODEL = "claude-opus-5-5";
-export const PROMPT_VERSION = "2026-12-11.2";
+export const PROMPT_VERSION = "2026-12-11.3";
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
@@ -145,6 +145,11 @@ function caseText(c: Case, p: PatientProfile): string {
     `Chief complaint: ${c.chiefComplaint}`,
     `Body area: ${c.bodyArea ?? "not given"}`,
     ...c.answers.map((a) => `Q (${a.askedBy}): ${a.question}\nA: ${a.answer}`),
+    ...(c.labs ?? []).map((l) =>
+      l.results
+        ? `Lab results (${l.lab}): ${l.results.map((x) => `${x.test} ${x.value} ${x.unit} (ref ${x.range}, ${x.flag})`).join("; ")}`
+        : `Lab ordered, no results yet: ${l.tests.join(", ")}`,
+    ),
   ].join("\n");
 }
 
@@ -215,6 +220,9 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       .join(" ")}`,
     redFlags: [
       ...(c.urgency === "red_flag" ? ["Urgent by rules: review first"] : []),
+      ...(c.labs ?? []).flatMap((l) =>
+        (l.results ?? []).filter((x) => x.flag !== "normal").map((x) => `Lab ${x.flag}: ${x.test} ${x.value} ${x.unit} (ref ${x.range})`),
+      ),
       ...(/(nose ?bleed|nosebleed|bloody nose)/.test(t)
         ? ["Frequent nosebleeds: ask how often, how long, nasal sprays, easy bruising or bleeding gums, blood thinners. Not explained by a cold alone."]
         : []),

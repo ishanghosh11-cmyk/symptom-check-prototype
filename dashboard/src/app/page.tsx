@@ -11,7 +11,7 @@ async function Queue() {
   const db = await readDb();
   const patients = new Map(db.patients.map((p) => [p.id, p]));
   const queue = sortQueue(db.cases.filter(isOpen));
-  const waiting = db.cases.filter((c) => c.status === "needs_info");
+  const waiting = db.cases.filter((c) => c.status === "needs_info" || c.status === "awaiting_labs");
   const closed = db.cases
     .filter((c) => c.status === "approved" || c.status === "referred")
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -73,7 +73,7 @@ async function Queue() {
         })
       )}
 
-      <h2>Waiting on the patient ({waiting.length})</h2>
+      <h2>Waiting on the patient or labs ({waiting.length})</h2>
       {waiting.length === 0 ? (
         <p className="muted">No open questions to patients.</p>
       ) : (
@@ -85,7 +85,11 @@ async function Queue() {
                   <Link href={`/cases/${c.id}`}>{patients.get(c.patientId)!.name}</Link>
                 </td>
                 <td>{c.chiefComplaint}</td>
-                <td className="muted">You asked: {c.pendingQuestion}</td>
+                <td className="muted">
+                  {c.status === "awaiting_labs"
+                    ? `Labs ordered: ${(c.labs ?? []).filter((l) => l.status === "ordered").flatMap((l) => l.tests).join(", ")}`
+                    : `You asked: ${c.pendingQuestion}`}
+                </td>
               </tr>
             ))}
           </tbody>

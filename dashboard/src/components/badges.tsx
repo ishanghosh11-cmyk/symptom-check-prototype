@@ -16,6 +16,7 @@ const STATUS_LABEL: Record<Case["status"], string> = {
   in_review: "In review",
   needs_info: "Waiting on patient",
   video_requested: "Video visit requested",
+  awaiting_labs: "Waiting on labs",
   approved: "Sent to patient",
   referred: "Referred out",
 };

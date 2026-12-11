@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SPECIALTY_LABEL, StatusBadge, UrgencyBadge } from "@/components/badges";
 import { CaseActions } from "@/components/CaseActions";
+import { LabWork } from "@/components/LabWork";
 import { ageOf, historyCompleteForPrescribing } from "@/lib/rules";
 import { ensureDraft } from "@/lib/cases";
 import { readDb } from "@/lib/store";
@@ -140,6 +141,11 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
           )}
         </section>
       </div>
+
+      <section className="card" style={{ marginTop: 16 }}>
+        <h3>Lab work</h3>
+        <LabWork caseId={c.id} status={c.status} labs={c.labs ?? []} />
+      </section>
 
       <section className="card" style={{ marginTop: 16 }}>
         <h3>Your decision</h3>

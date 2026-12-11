@@ -98,6 +98,14 @@ async function HistoryView({
               ) : (
                 <p className="muted">No result yet.</p>
               )}
+              {(c.labs ?? []).map((l) => (
+                <p key={l.id} className="muted" style={{ margin: "4px 0" }}>
+                  Labs ({l.lab}): {l.tests.join(", ")} ·{" "}
+                  {l.results
+                    ? l.results.map((x) => `${x.test} ${x.value}${x.unit ? ` ${x.unit}` : ""}${x.flag !== "normal" ? ` (${x.flag})` : ""}`).join("; ")
+                    : "waiting on results"}
+                </p>
+              ))}
               {c.id !== from && <Link href={`/cases/${c.id}`}>Open visit</Link>}
             </div>
           ))}

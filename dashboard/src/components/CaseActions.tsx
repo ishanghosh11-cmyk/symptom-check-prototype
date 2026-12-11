@@ -91,6 +91,15 @@ export function CaseActions(props: Props) {
     );
   }
 
+  if (props.status === "awaiting_labs") {
+    return (
+      <p className="muted">
+        Waiting on lab results. When they&apos;re entered above, this case goes back to the top of your queue with an updated AI
+        draft.
+      </p>
+    );
+  }
+
   if (props.status === "needs_info") {
     return (
       <p className="muted">
