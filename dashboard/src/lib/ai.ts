@@ -12,7 +12,7 @@ import { ageOf, mentions } from "./rules";
 import type { AiDraft, Case, PatientProfile, Specialty } from "./types";
 
 const MODEL = "claude-opus-5-5";
-export const PROMPT_VERSION = "2026-12-11.7";
+export const PROMPT_VERSION = "2026-12-11.8";
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
@@ -351,6 +351,20 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
         ? ["On warfarin with long nosebleeds: check INR today."]
         : []),
       ...(/(ankles|swollen legs)/.test(t) ? ["New ankle swelling and fatigue: think heart failure, not just a cold."] : []),
+      ...(() => {
+        const r = (c.labs ?? []).flatMap((l) => l.results ?? []);
+        const high = (name: RegExp) => r.some((x) => name.test(x.test) && x.flag === "high");
+        const low = (name: RegExp) => r.some((x) => name.test(x.test) && x.flag === "low");
+        const asthma = /(asthma|wheez|inhaler)/.test(t);
+        return [
+          ...(asthma && high(/eosinophil/i) && high(/total ige/i)
+            ? ["High eosinophils and IgE: allergic (eosinophilic) asthma. Step up to a daily inhaled steroid; allergist to consider a biologic if flares continue."]
+            : []),
+          ...(asthma && high(/cat|dust mite/i) ? ["Cat and dust mite allergy: ask about a cat at home or new exposure; dust mite covers and HEPA filter."] : []),
+          ...(asthma && low(/potassium/i) ? ["Low potassium with heavy albuterol use: recheck BMP; albuterol shifts potassium into cells."] : []),
+          ...(high(/a1c/i) ? ["A1c in the prediabetes range: a prednisone burst will raise blood sugar. Use the shortest course and tell the patient."] : []),
+        ];
+      })(),
       ...(/period/.test(t) && /(without eating|no appetite|lost)/.test(t)
         ? ["Years without a period plus days without eating and weight loss: screen for an eating disorder. Check heart rate, standing blood pressure and electrolytes; refeeding risk if she starts eating more."]
         : []),
