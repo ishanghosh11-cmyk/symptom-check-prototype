@@ -10,6 +10,7 @@ export async function GET() {
       name: p.name,
       state: p.state,
       sex: p.sex ?? null,
+      testScenario: p.testScenario ?? null,
       freeVisitsLeft: Math.max(0, FREE_VISITS - p.freeVisitsUsed),
       historyComplete: Boolean(p.pastHistory && p.prescriptionHistory),
     })),

@@ -11,6 +11,7 @@ export interface TestPatient {
   name: string;
   state: string;
   sex: Sex | null;
+  testScenario: string | null;
   freeVisitsLeft: number;
   historyComplete: boolean;
 }

@@ -39,7 +39,7 @@ export default function Welcome() {
           key={p.id}
           kind="secondary"
           disabled={!consent}
-          title={`${p.name} · ${p.freeVisitsLeft} free visits left${p.historyComplete ? "" : " · no history yet"}`}
+          title={`${p.name}${p.testScenario ? ` · ${p.testScenario}` : ""}`}
           onPress={() => {
             setPatient(p);
             router.replace("/home");

@@ -78,7 +78,11 @@ const WATCH_TERMS = [
   "lost weight",
   "103",
   "102",
-  "weeks",
+  "3 weeks",
+  "4 weeks",
+  "for weeks",
+  "several weeks",
+  "a month",
   "getting worse",
 ];
 

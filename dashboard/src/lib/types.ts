@@ -32,6 +32,7 @@ export interface PatientProfile {
   pcpName?: string;
   pcpShareConsent: boolean; // consent to send their primary care doctor a report
   freeVisitsUsed: number;
+  testScenario?: string; // prototype only: which queue category this test patient demonstrates
 }
 
 export interface Doctor {

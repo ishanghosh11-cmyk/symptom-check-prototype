@@ -51,6 +51,12 @@ Scan the QR code with your iPhone camera; it opens in Expo Go.
 
 **3. Try the flow:** pick a test patient, start a visit, answer the questions, send it. Watch it appear in the dashboard queue, ask the patient a question, answer it on the phone, then sign and send a result.
 
+### Use it on an iPad or a computer
+
+- **Doctor dashboard:** on any iPad or computer on the same Wi-Fi, open `http://<your computer's Wi-Fi address>:3000` (the same address as in `mobile/.env`).
+- **Patient app in a browser:** in the `mobile` folder run `npx expo start --web`, or press `w` in the window where `npx expo start` is running. It opens at http://localhost:8081. From an iPad, open `http://<your computer's Wi-Fi address>:8081`.
+- **Patient app on iPad with Expo Go:** scan the same QR code. The app supports iPad and rotation.
+
 ### Use real AI (optional)
 
 Without a key, the AI parts use a simple built-in mock so everything runs offline. To use Claude, put an Anthropic API key in `dashboard/.env.local`:

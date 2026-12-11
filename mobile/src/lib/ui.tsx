@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+// On iPad and desktop, keep text and buttons at a comfortable reading width instead of stretching.
+const MAX_WIDTH = 640;
+
 export const colors = {
   bg: "#f6f7f9",
   card: "#ffffff",
@@ -29,7 +32,7 @@ export function Screen({ children, footer }: { children: ReactNode; footer?: Rea
       <ScrollView
         style={{ flex: 1 }}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 32 }}
+        contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 32, width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center" }}
         keyboardShouldPersistTaps="handled"
       >
         {children}
@@ -39,6 +42,7 @@ export function Screen({ children, footer }: { children: ReactNode; footer?: Rea
           style={{
             paddingHorizontal: 20,
             paddingTop: 12,
+            alignItems: "center",
             paddingBottom: Math.max(insets.bottom, 16),
             gap: 10,
             backgroundColor: colors.card,
@@ -46,7 +50,7 @@ export function Screen({ children, footer }: { children: ReactNode; footer?: Rea
             borderTopColor: colors.line,
           }}
         >
-          {footer}
+          <View style={{ width: "100%", maxWidth: MAX_WIDTH, gap: 10 }}>{footer}</View>
         </View>
       )}
     </View>
