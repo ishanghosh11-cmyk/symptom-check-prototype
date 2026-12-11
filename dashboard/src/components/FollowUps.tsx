@@ -46,6 +46,7 @@ export function FollowUps({
           <div className="muted" style={{ fontSize: 12 }}>
             {f.from === "patient" ? "Patient" : f.doctorName} · {new Date(f.at).toLocaleString()}
           </div>
+          {f.urgent && <span className="badge red" style={{ marginRight: 6 }}>Urgent</span>}
           {f.text}
         </div>
       ))}

@@ -6,6 +6,14 @@ import { ResetButton } from "@/components/ResetButton";
 import { ageOf, DAILY_CASE_LIMIT, isOpen, sortQueue } from "@/lib/rules";
 import { awaitingFollowUpReply, followUpOpen } from "@/lib/cases";
 import { readDb } from "@/lib/store";
+import type { Case } from "@/lib/types";
+
+/** Any unanswered patient follow-up that tripped an urgent rule, not just the latest one. */
+function pendingUrgent(c: Case): boolean {
+  const msgs = c.followUps ?? [];
+  const lastDoctor = msgs.map((m) => m.from).lastIndexOf("doctor");
+  return msgs.slice(lastDoctor + 1).some((m) => m.urgent);
+}
 
 async function Queue() {
   await connection(); // always read fresh data at request time
@@ -15,7 +23,11 @@ async function Queue() {
   const waiting = db.cases.filter((c) => c.status === "needs_info" || c.status === "awaiting_labs");
   const followUps = db.cases
     .filter(awaitingFollowUpReply)
-    .sort((a, b) => a.followUps!.at(-1)!.at.localeCompare(b.followUps!.at(-1)!.at));
+    .sort(
+      (a, b) =>
+        Number(pendingUrgent(b)) - Number(pendingUrgent(a)) ||
+        a.followUps!.at(-1)!.at.localeCompare(b.followUps!.at(-1)!.at),
+    );
   const closed = db.cases
     .filter((c) => c.status === "approved" || c.status === "referred")
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -48,6 +60,7 @@ async function Queue() {
                   <span className="qname">{p.name}</span>
                   <span className="qcomplaint">&ldquo;{last.text}&rdquo;</span>
                   <span className="qmeta">
+                    {pendingUrgent(c) && <span className="badge red">Urgent</span>}
                     <span className="muted">{waitText(last.at)}</span>
                   </span>
                 </Link>
@@ -86,6 +99,11 @@ async function Queue() {
                     </span>
                     <span className="qcomplaint">{c.chiefComplaint}</span>
                     <span className="qmeta">
+                      {c.escalation && (
+                        <span className="badge red" title={c.escalation.reason}>
+                          Moved up
+                        </span>
+                      )}
                       {c.returnedToTopAt && <span className="badge top">Answered you</span>}
                       {c.status !== "submitted" && <StatusBadge c={c} />}
                       <span className="muted">{waitText(c.returnedToTopAt ?? c.createdAt)}</span>

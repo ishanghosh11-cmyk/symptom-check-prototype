@@ -107,6 +107,7 @@ export interface LabOrder {
 
 export interface FollowUp {
   from: "patient" | "doctor";
+  urgent?: boolean; // the message tripped an urgent or neurological rule
   text: string;
   at: string;
   doctorName?: string;
@@ -145,6 +146,8 @@ export interface Case {
   // After a result, the visit stays open for follow-up questions until the patient closes it.
   followUps?: FollowUp[];
   patientClosedAt?: string;
+  // Set when a later answer, follow-up or lab result moved the case to a more urgent level.
+  escalation?: { from: Urgency; to: Urgency; reason: string; at: string };
   createdAt: string;
   updatedAt: string;
 }

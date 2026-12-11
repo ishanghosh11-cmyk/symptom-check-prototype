@@ -40,6 +40,14 @@ export default function CaseScreen() {
       <P muted>{c.chiefComplaint}</P>
       <H1>{statusLabel(c)}</H1>
 
+      {((c.escalation && (c.escalation.to === "red_flag" || c.escalation.to === "neuro") && !c.patientClosedAt) ||
+        (c.followUps?.at(-1)?.from === "patient" && c.followUps.at(-1)?.urgent)) && (
+        <Banner tone="danger">
+          What you told us may need care soon. Your doctor has been alerted and your visit moved up. If it is severe or getting
+          worse, call 911 or go to the nearest ER now.
+        </Banner>
+      )}
+
       {(c.status === "submitted" || c.status === "in_review") &&
         (c.urgency === "neuro" ? (
           <Banner tone="neuro">Because you mentioned a nerve-related symptom, a doctor will start a video visit with you as soon as possible. If symptoms get worse, or you notice face drooping, arm weakness or slurred speech, call 911.</Banner>

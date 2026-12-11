@@ -136,6 +136,23 @@ export function feeForNextVisit(patient: PatientProfile): number {
 
 const URGENCY_RANK: Record<Urgency, number> = { neuro: 0, red_flag: 1, watch: 2, routine: 3 };
 
+/** Checks one new message (an answer or follow-up) and says which rule it trips, if any. */
+export function screenMessage(text: string): { urgency: Urgency; term?: string } {
+  const t = text.toLowerCase();
+  const neuro = NEURO_TERMS.find((x) => t.includes(x));
+  if (neuro) return { urgency: "neuro", term: neuro };
+  const red = RED_FLAG_TERMS.find((x) => t.includes(x));
+  if (red) return { urgency: "red_flag", term: red };
+  const watch = WATCH_TERMS.find((x) => t.includes(x));
+  if (watch) return { urgency: "watch", term: watch };
+  return { urgency: "routine" };
+}
+
+/** True if `next` is more urgent than `current`. Escalation only goes up; a doctor lowers it by hand. */
+export function isMoreUrgent(next: Urgency, current: Urgency): boolean {
+  return URGENCY_RANK[next] < URGENCY_RANK[current];
+}
+
 /**
  * Queue order from the design doc:
  * 1. Neurological cases first, then urgent, then watch, then routine.

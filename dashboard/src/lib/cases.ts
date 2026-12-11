@@ -9,10 +9,12 @@ import {
   isOrthopedicOrFall,
   specialtyFor,
   urgencyFor,
+  screenMessage,
+  isMoreUrgent,
 } from "./rules";
 import { newId, readDb, updateDb } from "./store";
 import { LAB_NAME } from "./labs";
-import { SEXES, type Answer, type Case, type LabResult, type Sex } from "./types";
+import { SEXES, type Answer, type Case, type LabResult, type Sex, type Urgency } from "./types";
 
 export class CaseError extends Error {
   constructor(
@@ -100,6 +102,15 @@ export async function createCase(input: NewCaseInput): Promise<Case> {
   });
 }
 
+/** Move a case up if new information is more worrying. Never moves it down. */
+function escalate(c: Case, to: Urgency, reason: string, now: string): boolean {
+  if (!isMoreUrgent(to, c.urgency)) return false;
+  c.escalation = { from: c.escalation?.from ?? c.urgency, to, reason, at: now };
+  c.urgency = to;
+  if (to === "neuro") c.visitType = "video";
+  return true;
+}
+
 export async function patientAnswers(caseId: string, answer: string): Promise<Case> {
   return updateDb((db) => {
     const c = db.cases.find((x) => x.id === caseId);
@@ -109,6 +120,8 @@ export async function patientAnswers(caseId: string, answer: string): Promise<Ca
     }
     const now = new Date().toISOString();
     c.answers.push({ question: c.pendingQuestion, answer, askedBy: "doctor", at: now });
+    const screen = screenMessage(answer);
+    if (screen.term) escalate(c, screen.urgency, `Patient's answer mentions "${screen.term}"`, now);
     c.pendingQuestion = undefined;
     c.status = "submitted";
     c.returnedToTopAt = now; // back to the top of the queue, not the back of the line
@@ -135,7 +148,10 @@ export async function patientFollowUp(caseId: string, text: string): Promise<Cas
     if (!c) throw new CaseError("Case not found", 404, "not_found");
     if (!followUpOpen(c)) throw new CaseError("This visit is closed. Start a new visit for a new problem.", 409, "visit_closed");
     const now = new Date().toISOString();
-    c.followUps = [...(c.followUps ?? []), { from: "patient", text, at: now }];
+    const screen = screenMessage(text);
+    const urgent = screen.urgency === "neuro" || screen.urgency === "red_flag";
+    c.followUps = [...(c.followUps ?? []), { from: "patient", text, at: now, ...(urgent ? { urgent } : {}) }];
+    if (screen.term) escalate(c, screen.urgency, `Follow-up question mentions "${screen.term}"`, now);
     c.updatedAt = now;
     return c;
   });
@@ -254,6 +270,8 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
             },
           ];
         }
+        const abnormal = results.filter((x) => x.flag !== "normal");
+        if (abnormal.length) escalate(c, "watch", `Abnormal lab: ${abnormal.map((x) => x.test).join(", ")}`, now);
         // All ordered labs back: the case returns to the top of the queue with a fresh AI draft.
         if (c.status === "awaiting_labs" && !(c.labs ?? []).some((l) => l.status === "ordered")) {
           c.status = "submitted";

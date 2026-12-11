@@ -40,6 +40,13 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
         {c.visitType === "video" && <span className="badge neuro">Video visit</span>}
       </p>
 
+      {c.escalation && (
+        <div className="alert error">
+          Moved up from {c.escalation.from.replace("_", " ")} to {c.escalation.to === "red_flag" ? "urgent" : c.escalation.to}:{" "}
+          {c.escalation.reason} ({new Date(c.escalation.at).toLocaleString()}).
+        </div>
+      )}
+
       {c.urgency === "neuro" && (
         <div className="alert neuro">
           Neurological symptoms: start a video visit now or refer to in-person care. A text-only result can&apos;t be

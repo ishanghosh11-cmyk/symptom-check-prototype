@@ -37,7 +37,8 @@ export interface PatientCase {
   pendingQuestion?: string;
   referralReason?: string;
   labs?: LabOrder[];
-  followUps?: { from: "patient" | "doctor"; text: string; at: string; doctorName?: string }[];
+  followUps?: { from: "patient" | "doctor"; text: string; at: string; doctorName?: string; urgent?: boolean }[];
+  escalation?: { to: "neuro" | "red_flag" | "watch" | "routine"; at: string };
   patientClosedAt?: string;
   result?: {
     doctorName: string;
