@@ -44,23 +44,42 @@ const ORTHO_TERMS = [
   "dislocat",
 ];
 
+// Urgent: could be dangerous today. Keep this list short so "Urgent" still means something.
 const RED_FLAG_TERMS = [
-  "nosebleed",
-  "nose bleed",
   "fever of 103",
   "fever of 104",
-  "blood",
-  "wheez",
+  "fever of 105",
   "short of breath",
+  "can't breathe",
+  "cant breathe",
+  "can't catch my breath",
+  "can't speak",
   "can't keep",
+  "cant keep",
   "dehydrat",
   "lips",
   "tongue",
   "throat swelling",
+  "throat is closing",
+  "coughing up blood",
+  "vomiting blood",
+  "blood in",
+  "bloody stool",
+];
+
+// Watch: worth a closer look and a sooner review, but not an emergency on its own.
+const WATCH_TERMS = [
+  "wheez",
+  "nosebleed",
+  "nose bleed",
   "night sweat",
   "sweaty at night",
   "weight loss",
   "lost weight",
+  "103",
+  "102",
+  "weeks",
+  "getting worse",
 ];
 
 function haystack(complaint: string, answers: Answer[]): string {
@@ -82,6 +101,7 @@ export function urgencyFor(complaint: string, answers: Answer[]): Urgency {
   if (isNeurological(complaint, answers)) return "neuro";
   const text = haystack(complaint, answers);
   if (RED_FLAG_TERMS.some((t) => text.includes(t))) return "red_flag";
+  if (WATCH_TERMS.some((t) => text.includes(t))) return "watch";
   return "routine";
 }
 
@@ -110,11 +130,11 @@ export function feeForNextVisit(patient: PatientProfile): number {
   return patient.freeVisitsUsed >= FREE_VISITS ? VISIT_FEE_USD : 0;
 }
 
-const URGENCY_RANK: Record<Urgency, number> = { neuro: 0, red_flag: 1, routine: 2 };
+const URGENCY_RANK: Record<Urgency, number> = { neuro: 0, red_flag: 1, watch: 2, routine: 3 };
 
 /**
  * Queue order from the design doc:
- * 1. Neurological cases first, then other red flags.
+ * 1. Neurological cases first, then urgent, then watch, then routine.
  * 2. Cases where the patient just answered a doctor's question go back to the top, not the back of the line.
  * 3. Then by wait time, oldest first.
  */

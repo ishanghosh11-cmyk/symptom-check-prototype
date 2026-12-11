@@ -12,7 +12,9 @@ export type CaseStatus =
 export type Sex = "female" | "male" | "intersex";
 export const SEXES: Sex[] = ["female", "male", "intersex"];
 
-export type Urgency = "neuro" | "red_flag" | "routine";
+// neuro: video or refer now. red_flag: urgent, could be dangerous today. watch: needs a closer look but not
+// an emergency. routine: everything else.
+export type Urgency = "neuro" | "red_flag" | "watch" | "routine";
 
 export type Specialty = "general" | "allergy_immunology" | "pediatrics" | "cardiology";
 

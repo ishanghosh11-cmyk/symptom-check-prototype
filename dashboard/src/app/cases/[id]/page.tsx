@@ -93,7 +93,7 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
               <p>{d.summary}</p>
               {d.redFlags.length > 0 && (
                 <>
-                  <strong>Red flags</strong>
+                  <strong>Things to check</strong>
                   <ul className="tight">
                     {d.redFlags.map((r) => (
                       <li key={r}>{r}</li>

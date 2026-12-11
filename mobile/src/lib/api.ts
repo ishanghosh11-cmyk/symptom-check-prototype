@@ -19,7 +19,7 @@ export interface PatientCase {
   id: string;
   chiefComplaint: string;
   status: CaseStatus;
-  urgency: "neuro" | "red_flag" | "routine";
+  urgency: "neuro" | "red_flag" | "watch" | "routine";
   visitType: "text" | "video";
   fee: number;
   answers: { question: string; answer: string; askedBy: "intake" | "doctor" }[];

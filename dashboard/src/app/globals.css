@@ -53,3 +53,14 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 ul.tight { margin: 4px 0; padding-left: 18px; }
 .live { font-size: 12px; color: #1a7f37; }
 .live-notice { background: #ddf4ff; color: #0a3069; font-weight: 600; }
+.tier { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+.tier-neuro { border-left-color: var(--neuro); }
+.tier-red_flag { border-left-color: var(--red); }
+.tier-watch { border-left-color: #d4a72c; }
+.tier-head { display: flex; gap: 10px; align-items: center; padding: 8px 14px; background: #fafbfc; border-bottom: 1px solid var(--line); font-size: 13px; }
+.qrow { display: grid; grid-template-columns: 200px 1fr auto; gap: 16px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--ink); }
+.qrow:last-child { border-bottom: none; }
+.qrow:hover { background: #f6f8fa; }
+.qname { font-weight: 600; }
+.qcomplaint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qmeta { display: flex; gap: 8px; align-items: center; white-space: nowrap; }

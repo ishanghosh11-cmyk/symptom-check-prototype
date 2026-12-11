@@ -1,9 +1,14 @@
 import type { Case } from "@/lib/types";
 
+export const URGENCY: Record<Case["urgency"], { label: string; cls: string; hint: string }> = {
+  neuro: { label: "Neuro", cls: "neuro", hint: "Video visit or refer now" },
+  red_flag: { label: "Urgent", cls: "red", hint: "Could be dangerous today" },
+  watch: { label: "Watch", cls: "warn", hint: "Needs a closer look, not an emergency" },
+  routine: { label: "Routine", cls: "", hint: "Standard review" },
+};
+
 export function UrgencyBadge({ c }: { c: Case }) {
-  if (c.urgency === "neuro") return <span className="badge neuro">Neurological: video or refer</span>;
-  if (c.urgency === "red_flag") return <span className="badge red">Red flag</span>;
-  return <span className="badge">Routine</span>;
+  return <span className={`badge ${URGENCY[c.urgency].cls}`}>{URGENCY[c.urgency].label}</span>;
 }
 
 const STATUS_LABEL: Record<Case["status"], string> = {

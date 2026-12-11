@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import Link from "next/link";
-import { SPECIALTY_LABEL, StatusBadge, UrgencyBadge, waitText } from "@/components/badges";
+import { StatusBadge, URGENCY, UrgencyBadge, waitText } from "@/components/badges";
 import { ResetButton } from "@/components/ResetButton";
 import { ageOf, DAILY_CASE_LIMIT, isOpen, sortQueue } from "@/lib/rules";
 import { readDb } from "@/lib/store";
@@ -26,8 +26,7 @@ async function Queue() {
         <div>
           <h1>Queue</h1>
           <p className="muted" style={{ margin: 0 }}>
-            Neurological cases first, then other red flags, then cases where the patient just answered you, then by wait
-            time. {todayCount} of {DAILY_CASE_LIMIT} visits used today.
+            Sorted by priority (neuro, urgent, watch, routine), then patients who just answered you, then longest wait. {todayCount} of {DAILY_CASE_LIMIT} visits used today.
           </p>
         </div>
         <ResetButton />
@@ -37,43 +36,41 @@ async function Queue() {
       {queue.length === 0 ? (
         <p className="muted">Nothing waiting. New cases from the phone app show up here.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Patient</th>
-              <th>Complaint</th>
-              <th>Priority</th>
-              <th>Specialty</th>
-              <th>Status</th>
-              <th>Waiting</th>
-            </tr>
-          </thead>
-          <tbody>
-            {queue.map((c) => {
-              const p = patients.get(c.patientId)!;
-              return (
-                <tr key={c.id}>
-                  <td>
-                    <Link href={`/cases/${c.id}`}>{p.name}</Link>
-                    <div className="muted">
-                      {ageOf(p)} y, {p.sex ?? "sex not given"}, {p.state}
-                    </div>
-                  </td>
-                  <td>{c.chiefComplaint}</td>
-                  <td>
-                    <UrgencyBadge c={c} />{" "}
-                    {c.returnedToTopAt && <span className="badge top">Patient answered</span>}
-                  </td>
-                  <td>{SPECIALTY_LABEL[c.specialty]}</td>
-                  <td>
-                    <StatusBadge c={c} />
-                  </td>
-                  <td>{waitText(c.returnedToTopAt ?? c.createdAt)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        (["neuro", "red_flag", "watch", "routine"] as const).map((level) => {
+          const rows = queue.filter((c) => c.urgency === level);
+          if (rows.length === 0) return null;
+          return (
+            <section key={level} className={`tier tier-${level}`}>
+              <div className="tier-head">
+                <UrgencyBadge c={rows[0]} /> <span className="muted">{URGENCY[level].hint}</span>
+                <span className="muted" style={{ marginLeft: "auto" }}>
+                  {rows.length}
+                </span>
+              </div>
+              {rows.map((c) => {
+                const p = patients.get(c.patientId)!;
+                return (
+                  <Link key={c.id} href={`/cases/${c.id}`} className="qrow">
+                    <span className="qname">
+                      {p.name}
+                      <span className="muted">
+                        {" "}
+                        · {ageOf(p)}
+                        {p.sex ? p.sex[0].toUpperCase() : ""}
+                      </span>
+                    </span>
+                    <span className="qcomplaint">{c.chiefComplaint}</span>
+                    <span className="qmeta">
+                      {c.returnedToTopAt && <span className="badge top">Answered you</span>}
+                      {c.status !== "submitted" && <StatusBadge c={c} />}
+                      <span className="muted">{waitText(c.returnedToTopAt ?? c.createdAt)}</span>
+                    </span>
+                  </Link>
+                );
+              })}
+            </section>
+          );
+        })
       )}
 
       <h2>Waiting on the patient ({waiting.length})</h2>

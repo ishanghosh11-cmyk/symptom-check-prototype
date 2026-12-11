@@ -214,7 +214,7 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
       .map((a) => `${a.question} ${a.answer}.`)
       .join(" ")}`,
     redFlags: [
-      ...(c.urgency === "routine" ? [] : ["Flagged by rules: review first"]),
+      ...(c.urgency === "red_flag" ? ["Urgent by rules: review first"] : []),
       ...(/(nose ?bleed|nosebleed|bloody nose)/.test(t)
         ? ["Frequent nosebleeds: ask how often, how long, nasal sprays, easy bruising or bleeding gums, blood thinners. Not explained by a cold alone."]
         : []),
