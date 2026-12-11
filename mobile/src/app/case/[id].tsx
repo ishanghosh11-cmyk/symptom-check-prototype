@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Text, TextInput } from "react-native";
+import { ActivityIndicator, Linking, Text, TextInput, View } from "react-native";
 import { api, type PatientCase } from "../../lib/api";
 import { statusLabel } from "../../lib/status";
 import { Banner, Button, Card, H1, P, Screen, colors, s } from "../../lib/ui";
@@ -12,6 +12,7 @@ export default function CaseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [c, setC] = useState<PatientCase | null>(null);
   const [answer, setAnswer] = useState("");
+  const [followUp, setFollowUp] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -127,6 +128,69 @@ export default function CaseScreen() {
 
       {c.status === "referred" && (
         <Banner tone="warn">{c.result?.patientMessage ?? c.referralReason ?? "Please get seen in person."}</Banner>
+      )}
+
+      {(c.status === "approved" || c.status === "referred") && (
+        <Card>
+          <Text style={{ color: colors.muted }}>Follow-up questions</Text>
+          {(c.followUps ?? []).map((f, i) => (
+            <View
+              key={i}
+              style={{
+                alignSelf: f.from === "patient" ? "flex-end" : "flex-start",
+                backgroundColor: f.from === "patient" ? colors.accent : colors.bg,
+                borderRadius: 12,
+                padding: 10,
+                maxWidth: "85%",
+              }}
+            >
+              {f.from === "doctor" && <Text style={{ color: colors.muted, fontSize: 12 }}>{f.doctorName}</Text>}
+              <Text style={{ color: f.from === "patient" ? "#fff" : colors.ink, fontSize: 16 }}>{f.text}</Text>
+            </View>
+          ))}
+          {c.patientClosedAt ? (
+            <P muted>You closed this visit. For a new problem, start a new visit.</P>
+          ) : (
+            <>
+              {c.followUps?.at(-1)?.from === "patient" && <P muted>Your doctor will reply here. We&apos;ll notify you.</P>}
+              <TextInput
+                style={[s.input, { minHeight: 70, textAlignVertical: "top" }]}
+                multiline
+                value={followUp}
+                onChangeText={setFollowUp}
+                placeholder="Questions about your result? Ask your doctor here."
+              />
+              <Button
+                title="Send question"
+                busy={busy}
+                disabled={!followUp.trim()}
+                onPress={async () => {
+                  setBusy(true);
+                  try {
+                    setC(await api.followUp(c.id, followUp.trim()));
+                    setFollowUp("");
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+              <Button
+                kind="secondary"
+                title="I'm all set, close this visit"
+                onPress={async () => {
+                  try {
+                    setC(await api.close(c.id));
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                }}
+              />
+              <P muted>This visit stays open for questions until you close it.</P>
+            </>
+          )}
+        </Card>
       )}
 
       {error && <Banner tone="danger">{error}</Banner>}

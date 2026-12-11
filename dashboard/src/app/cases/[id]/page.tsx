@@ -5,8 +5,9 @@ import { notFound } from "next/navigation";
 import { SPECIALTY_LABEL, StatusBadge, UrgencyBadge } from "@/components/badges";
 import { CaseActions } from "@/components/CaseActions";
 import { LabWork } from "@/components/LabWork";
+import { FollowUps } from "@/components/FollowUps";
 import { ageOf, historyCompleteForPrescribing } from "@/lib/rules";
-import { ensureDraft } from "@/lib/cases";
+import { ensureDraft, followUpOpen } from "@/lib/cases";
 import { readDb } from "@/lib/store";
 
 async function CaseView({ params }: { params: Promise<{ id: string }> }) {
@@ -141,6 +142,13 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
           )}
         </section>
       </div>
+
+      {(c.status === "approved" || c.status === "referred") && (
+        <section className="card" style={{ marginTop: 16 }}>
+          <h3>Follow-up questions</h3>
+          <FollowUps caseId={c.id} followUps={c.followUps ?? []} open={followUpOpen(c)} closedAt={c.patientClosedAt} />
+        </section>
+      )}
 
       <section className="card" style={{ marginTop: 16 }}>
         <h3>Lab work</h3>

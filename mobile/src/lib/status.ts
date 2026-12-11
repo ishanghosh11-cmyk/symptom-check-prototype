@@ -12,7 +12,7 @@ export function statusLabel(c: PatientCase): string {
     case "video_requested":
       return "The doctor wants a video visit now";
     case "approved":
-      return "Your doctor's answer is ready";
+      return c.patientClosedAt ? "Visit closed" : "Your doctor's answer is ready";
     case "referred":
       return "Please get seen in person";
   }

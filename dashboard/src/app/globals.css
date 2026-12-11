@@ -85,3 +85,7 @@ label.check input { margin-top: 3px; }
 .lab-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1.5fr 1fr; gap: 6px; }
 .lab-row select { font: inherit; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
 @media (max-width: 820px) { .lab-row { grid-template-columns: 1fr 1fr; } }
+.tier-followup { border-left-color: var(--accent); }
+.bubble { padding: 8px 12px; border-radius: 10px; margin: 6px 0; max-width: 80%; }
+.bubble.patient { background: #f1f3f5; }
+.bubble.doctor { background: #ddf4ff; margin-left: auto; }

@@ -5,12 +5,18 @@ import { readDb } from "@/lib/store";
 export async function GET() {
   const db = await readDb();
   const newest = db.cases.reduce((m, c) => (c.updatedAt > m ? c.updatedAt : m), "");
-  let lastReply: { caseId: string; patientName: string; at: string } | null = null;
+  let lastReply: { caseId: string; patientName: string; at: string; kind: "answer" | "followup" } | null = null;
   for (const c of db.cases) {
     for (const a of c.answers) {
       if (a.askedBy === "doctor" && (!lastReply || a.at > lastReply.at)) {
         const p = db.patients.find((x) => x.id === c.patientId);
-        lastReply = { caseId: c.id, patientName: p?.name ?? "A patient", at: a.at };
+        lastReply = { caseId: c.id, patientName: p?.name ?? "A patient", at: a.at, kind: "answer" };
+      }
+    }
+    for (const f of c.followUps ?? []) {
+      if (f.from === "patient" && (!lastReply || f.at > lastReply.at)) {
+        const p = db.patients.find((x) => x.id === c.patientId);
+        lastReply = { caseId: c.id, patientName: p?.name ?? "A patient", at: f.at, kind: "followup" };
       }
     }
   }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { StatusBadge, URGENCY, UrgencyBadge, waitText } from "@/components/badges";
 import { ResetButton } from "@/components/ResetButton";
 import { ageOf, DAILY_CASE_LIMIT, isOpen, sortQueue } from "@/lib/rules";
+import { awaitingFollowUpReply, followUpOpen } from "@/lib/cases";
 import { readDb } from "@/lib/store";
 
 async function Queue() {
@@ -12,6 +13,9 @@ async function Queue() {
   const patients = new Map(db.patients.map((p) => [p.id, p]));
   const queue = sortQueue(db.cases.filter(isOpen));
   const waiting = db.cases.filter((c) => c.status === "needs_info" || c.status === "awaiting_labs");
+  const followUps = db.cases
+    .filter(awaitingFollowUpReply)
+    .sort((a, b) => a.followUps!.at(-1)!.at.localeCompare(b.followUps!.at(-1)!.at));
   const closed = db.cases
     .filter((c) => c.status === "approved" || c.status === "referred")
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -31,6 +35,27 @@ async function Queue() {
         </div>
         <ResetButton />
       </div>
+
+      {followUps.length > 0 && (
+        <>
+          <h2>Follow-up questions ({followUps.length})</h2>
+          <section className="tier tier-followup">
+            {followUps.map((c) => {
+              const p = patients.get(c.patientId)!;
+              const last = c.followUps!.at(-1)!;
+              return (
+                <Link key={c.id} href={`/cases/${c.id}`} className="qrow">
+                  <span className="qname">{p.name}</span>
+                  <span className="qcomplaint">&ldquo;{last.text}&rdquo;</span>
+                  <span className="qmeta">
+                    <span className="muted">{waitText(last.at)}</span>
+                  </span>
+                </Link>
+              );
+            })}
+          </section>
+        </>
+      )}
 
       <h2>Needs a doctor ({queue.length})</h2>
       {queue.length === 0 ? (
@@ -96,7 +121,7 @@ async function Queue() {
         </table>
       )}
 
-      <h2>Recently closed</h2>
+      <h2>Results sent</h2>
       {closed.length === 0 ? (
         <p className="muted">None yet.</p>
       ) : (
@@ -112,6 +137,13 @@ async function Queue() {
                   <StatusBadge c={c} />
                 </td>
                 <td className="muted">{c.result?.doctorName ?? "Automatic rule"}</td>
+                <td>
+                  {followUpOpen(c) ? (
+                    <span className="badge top">Open for follow-up</span>
+                  ) : (
+                    <span className="badge">Closed by patient</span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

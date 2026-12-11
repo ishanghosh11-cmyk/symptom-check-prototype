@@ -8,7 +8,7 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, type CaseStatus } from "./api";
+import { api, type CaseStatus, type PatientCase } from "./api";
 import { colors } from "./ui";
 import { useVisit } from "./visit";
 
@@ -21,6 +21,9 @@ const MESSAGES: Partial<Record<CaseStatus, { title: string; body: string }>> = {
   approved: { title: "Your doctor's answer is ready", body: "Tap to read it." },
   referred: { title: "Please get seen in person", body: "Tap for details." },
 };
+const DOCTOR_REPLY = { title: "Your doctor replied to your question", body: "Tap to read it." };
+
+const doctorReplies = (c: PatientCase) => (c.followUps ?? []).filter((f) => f.from === "doctor").length;
 
 if (Platform.OS !== "web") {
   // Show the notification even when the app is open.
@@ -57,7 +60,7 @@ async function notify(caseId: string, msg: { title: string; body: string }) {
 /** Watches the signed-in patient's visits and alerts them when the doctor acts. Mount once, in the root layout. */
 export function UpdateWatcher() {
   const { patient } = useVisit();
-  const seen = useRef<Map<string, CaseStatus> | null>(null);
+  const seen = useRef<Map<string, { status: CaseStatus; replies: number }> | null>(null);
   const [banner, setBanner] = useState<{ caseId: string; title: string } | null>(null);
   const insets = useSafeAreaInsets();
 
@@ -80,11 +83,13 @@ export function UpdateWatcher() {
         const cases = await api.casesFor(patient.id);
         if (stopped) return;
         const prev = seen.current;
-        seen.current = new Map(cases.map((c) => [c.id, c.status]));
+        seen.current = new Map(cases.map((c) => [c.id, { status: c.status, replies: doctorReplies(c) }]));
         if (!prev) return; // first load is the baseline, not news
         for (const c of cases) {
-          const msg = MESSAGES[c.status];
-          if (msg && prev.get(c.id) !== c.status) {
+          const before = prev.get(c.id);
+          const msg =
+            before && doctorReplies(c) > before.replies ? DOCTOR_REPLY : before?.status !== c.status ? MESSAGES[c.status] : undefined;
+          if (msg) {
             setBanner({ caseId: c.id, title: msg.title });
             await notify(c.id, msg);
           }

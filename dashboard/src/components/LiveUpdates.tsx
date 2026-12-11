@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from "react";
 
 const POLL_MS = 4000;
 
-type Changes = { signature: string; lastReply: { caseId: string; patientName: string; at: string } | null };
+type Changes = {
+  signature: string;
+  lastReply: { caseId: string; patientName: string; at: string; kind: "answer" | "followup" } | null;
+};
 
 // Keeps every dashboard page up to date: when a patient answers or a new case arrives, the page
 // refreshes on its own, and a banner says who answered.
@@ -44,7 +47,7 @@ export function LiveUpdates() {
   if (!notice) return <span className="muted live">● Live</span>;
   return (
     <span className="badge live-notice">
-      {notice.patientName} answered your question.{" "}
+      {notice.patientName} {notice.kind === "followup" ? "sent a follow-up question" : "answered your question"}.{" "}
       <Link href={`/cases/${notice.caseId}`} onClick={() => setNotice(null)}>
         Open case
       </Link>{" "}

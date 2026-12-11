@@ -118,6 +118,43 @@ export async function patientAnswers(caseId: string, answer: string): Promise<Ca
   });
 }
 
+/** A finished visit stays open for follow-up questions until the patient closes it. */
+export function followUpOpen(c: Case): boolean {
+  return (c.status === "approved" || c.status === "referred") && !c.patientClosedAt;
+}
+
+/** True when the patient's last follow-up message hasn't been answered yet. */
+export function awaitingFollowUpReply(c: Case): boolean {
+  const last = c.followUps?.at(-1);
+  return followUpOpen(c) && last?.from === "patient";
+}
+
+export async function patientFollowUp(caseId: string, text: string): Promise<Case> {
+  return updateDb((db) => {
+    const c = db.cases.find((x) => x.id === caseId);
+    if (!c) throw new CaseError("Case not found", 404, "not_found");
+    if (!followUpOpen(c)) throw new CaseError("This visit is closed. Start a new visit for a new problem.", 409, "visit_closed");
+    const now = new Date().toISOString();
+    c.followUps = [...(c.followUps ?? []), { from: "patient", text, at: now }];
+    c.updatedAt = now;
+    return c;
+  });
+}
+
+export async function patientCloses(caseId: string): Promise<Case> {
+  return updateDb((db) => {
+    const c = db.cases.find((x) => x.id === caseId);
+    if (!c) throw new CaseError("Case not found", 404, "not_found");
+    if (c.status !== "approved" && c.status !== "referred") {
+      throw new CaseError("You can close a visit after the doctor has answered.", 409, "not_finished");
+    }
+    const now = new Date().toISOString();
+    c.patientClosedAt ??= now;
+    c.updatedAt = now;
+    return c;
+  });
+}
+
 export type DoctorAction =
   | { kind: "open" }
   | { kind: "approve"; assessment: string; plan: string; prescription?: string; patientMessage: string; edited: boolean }
@@ -125,7 +162,8 @@ export type DoctorAction =
   | { kind: "refer"; reason: string }
   | { kind: "video" }
   | { kind: "order_labs"; tests: string[]; instructions?: string }
-  | { kind: "lab_results"; labId?: string; tests?: string[]; results: LabResult[] };
+  | { kind: "lab_results"; labId?: string; tests?: string[]; results: LabResult[] }
+  | { kind: "reply_followup"; text: string };
 
 function isOpenStatus(s: Case["status"]): boolean {
   return s === "submitted" || s === "in_review" || s === "video_requested";
@@ -222,6 +260,12 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
           c.returnedToTopAt = now;
         }
         c.aiDraft = undefined;
+        break;
+      }
+      case "reply_followup": {
+        if (!followUpOpen(c)) throw new CaseError("The patient has closed this visit.", 409, "visit_closed");
+        if (!action.text.trim()) throw new CaseError("Write a reply first.", 400, "empty_reply");
+        c.followUps = [...(c.followUps ?? []), { from: "doctor", text: action.text.trim(), at: now, doctorName: doctor.name }];
         break;
       }
       case "approve": {

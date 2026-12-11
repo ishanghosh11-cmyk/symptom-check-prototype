@@ -105,6 +105,13 @@ export interface LabOrder {
   resultedAt?: string;
 }
 
+export interface FollowUp {
+  from: "patient" | "doctor";
+  text: string;
+  at: string;
+  doctorName?: string;
+}
+
 export interface DoctorResult {
   doctorId: string;
   doctorName: string;
@@ -135,6 +142,9 @@ export interface Case {
   videoStartedAt?: string; // neurological cases need a live video visit before a result is sent
   result?: DoctorResult;
   labs?: LabOrder[];
+  // After a result, the visit stays open for follow-up questions until the patient closes it.
+  followUps?: FollowUp[];
+  patientClosedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

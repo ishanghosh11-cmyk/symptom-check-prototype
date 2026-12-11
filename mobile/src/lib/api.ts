@@ -37,6 +37,8 @@ export interface PatientCase {
   pendingQuestion?: string;
   referralReason?: string;
   labs?: LabOrder[];
+  followUps?: { from: "patient" | "doctor"; text: string; at: string; doctorName?: string }[];
+  patientClosedAt?: string;
   result?: {
     doctorName: string;
     assessment: string;
@@ -83,6 +85,9 @@ export const api = {
   submit: (input: { patientId: string; chiefComplaint: string; bodyArea?: string; answers: { question: string; answer: string }[]; sex?: Sex }) =>
     request<PatientCase>("/api/cases", { method: "POST", body: JSON.stringify(input) }),
   getCase: (id: string) => request<PatientCase>(`/api/cases/${id}`),
+  followUp: (id: string, text: string) =>
+    request<PatientCase>(`/api/cases/${id}/followup`, { method: "POST", body: JSON.stringify({ text }) }),
+  close: (id: string) => request<PatientCase>(`/api/cases/${id}/close`, { method: "POST" }),
   answer: (id: string, answer: string) =>
     request<PatientCase>(`/api/cases/${id}/answer`, { method: "POST", body: JSON.stringify({ answer }) }),
 };
