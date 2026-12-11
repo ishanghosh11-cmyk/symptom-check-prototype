@@ -22,7 +22,9 @@ const QuestionsSchema = z.object({
 
 const SYSTEM_QUESTIONS = `You help a telehealth intake form. A patient has described a symptom.
 Write 5 to 8 short follow-up questions a careful doctor would want answered, following a standard history:
-onset, location, duration, character, what makes it better or worse, associated symptoms, severity from 1 to 10.
+onset, location, duration, character, what makes it better or worse, and associated symptoms.
+Ask for a pain scale from 1 to 10 only when the patient describes pain (for example sore throat, headache, ear or stomach pain).
+Never ask for a pain scale about a fever: ask for the highest temperature and how it was measured instead.
 Use plain words a patient understands. Never suggest a diagnosis. Never give advice.`;
 
 export async function intakeQuestions(complaint: string, bodyArea?: string): Promise<string[]> {
@@ -47,15 +49,19 @@ export async function intakeQuestions(complaint: string, bodyArea?: string): Pro
   return mockQuestions(complaint);
 }
 
+const PAIN_WORDS = /(pain|ache|hurt|sore|cramp|burn|throb|tender|sting)/;
+
 function mockQuestions(complaint: string): string[] {
-  const base = [
-    "When did this start?",
-    "Is it getting better, worse, or staying the same?",
-    "How bad is it from 1 to 10?",
-    "Do you have a fever? If so, how high?",
-    "What have you tried so far, and did it help?",
-  ];
   const t = complaint.toLowerCase();
+  const base = ["When did this start?", "Is it getting better, worse, or staying the same?"];
+  // A pain scale only makes sense for pain, never for a fever.
+  if (PAIN_WORDS.test(t)) base.push("How bad is the pain from 1 to 10?");
+  base.push(
+    /(fever|temperature|chills)/.test(t)
+      ? "What is the highest temperature you measured, and how (mouth, ear, forehead)?"
+      : "Do you have a fever? If so, how high?",
+    "What have you tried so far, and did it help?",
+  );
   if (/(asthma|wheez|inhaler|breath|cough)/.test(t)) {
     base.push(
       "How many times a day are you using your rescue inhaler?",
