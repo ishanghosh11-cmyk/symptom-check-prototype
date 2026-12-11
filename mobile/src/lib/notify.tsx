@@ -140,22 +140,21 @@ export function UpdateWatcher() {
         style={{
           width: "100%",
           maxWidth: 640,
-          backgroundColor: colors.accent,
-          borderRadius: 12,
-          padding: 14,
+          backgroundColor: colors.ink,
+          borderRadius: 18,
+          paddingVertical: 14,
+          paddingHorizontal: 16,
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
-          shadowColor: "#000",
-          shadowOpacity: 0.2,
-          shadowRadius: 8,
-          elevation: 4,
+          gap: 12,
+          boxShadow: "0px 10px 30px rgba(15, 23, 42, 0.25)",
         }}
       >
-        <Text style={{ color: "#fff", fontWeight: "700", flex: 1 }}>{banner.title}</Text>
-        <Text style={{ color: "#fff" }}>Open</Text>
+        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.green }} />
+        <Text style={{ color: "#fff", fontWeight: "700", flex: 1, fontSize: 15 }}>{banner.title}</Text>
+        <Text style={{ color: "#9db4ff", fontWeight: "700" }}>Open</Text>
         <Pressable accessibilityLabel="Dismiss" onPress={() => setBanner(null)} hitSlop={12}>
-          <Text style={{ color: "#fff", fontSize: 18 }}>×</Text>
+          <Text style={{ color: "rgba(255,255,255,0.6)", fontSize: 20 }}>×</Text>
         </Pressable>
       </Pressable>
     </View>

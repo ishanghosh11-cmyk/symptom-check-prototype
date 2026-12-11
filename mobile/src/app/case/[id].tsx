@@ -1,15 +1,18 @@
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { ActivityIndicator, Linking, Text, View } from "react-native";
 import { api, type PatientCase } from "../../lib/api";
-import { statusLabel } from "../../lib/status";
-import { Banner, Button, Card, H1, P, Screen, colors, s } from "../../lib/ui";
+import { statusLabel, statusShort, statusTone } from "../../lib/status";
+import { Avatar, Banner, Button, Card, Divider, Field, H1, H2, P, Pill, Screen, colors, initials, s, useLayout } from "../../lib/ui";
 
 const QUEST_LOCATOR = "https://appointment.questdiagnostics.com/patient/find-location";
+
+const FLAG_TONE = { high: colors.redInk, low: colors.amberInk, abnormal: colors.redInk, normal: colors.ink } as const;
 
 // Shows a visit's status and, once a doctor signs it, the result. The AI draft is never shown here.
 export default function CaseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { wide } = useLayout();
   const [c, setC] = useState<PatientCase | null>(null);
   const [answer, setAnswer] = useState("");
   const [followUp, setFollowUp] = useState("");
@@ -26,7 +29,7 @@ export default function CaseScreen() {
       .catch((e: Error) => setError(e.message));
   }, [id]);
 
-  // Prototype: poll every 5 seconds. The real app uses push notifications ("You have an update"), with no health details in them.
+  // Poll every 5 seconds while open; push notifications cover the time the app is closed.
   useEffect(() => {
     load();
     const t = setInterval(load, 5000);
@@ -35,170 +38,184 @@ export default function CaseScreen() {
 
   if (!c) return <Screen>{error ? <Banner tone="danger">{error}</Banner> : <ActivityIndicator />}</Screen>;
 
-  return (
-    <Screen>
-      <P muted>{c.chiefComplaint}</P>
-      <H1>{statusLabel(c)}</H1>
+  const run = async (fn: () => Promise<PatientCase>, after?: () => void) => {
+    setBusy(true);
+    try {
+      setC(await fn());
+      after?.();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
-      {((c.escalation && (c.escalation.to === "red_flag" || c.escalation.to === "neuro") && !c.patientClosedAt) ||
-        (c.followUps?.at(-1)?.from === "patient" && c.followUps.at(-1)?.urgent)) && (
-        <Banner tone="danger">
-          What you told us may need care soon. Your doctor has been alerted and your visit moved up. If it is severe or getting
-          worse, call 911 or go to the nearest ER now.
-        </Banner>
-      )}
+  const urgentNow =
+    (c.escalation && (c.escalation.to === "red_flag" || c.escalation.to === "neuro") && !c.patientClosedAt) ||
+    (c.followUps?.at(-1)?.from === "patient" && c.followUps.at(-1)?.urgent);
+  const labs = (c.labs ?? []).filter((l) => l.source === "ordered");
+  const done = c.status === "approved" || c.status === "referred";
 
-      {(c.status === "submitted" || c.status === "in_review") &&
-        (c.urgency === "neuro" ? (
-          <Banner tone="neuro">Because you mentioned a nerve-related symptom, a doctor will start a video visit with you as soon as possible. If symptoms get worse, or you notice face drooping, arm weakness or slurred speech, call 911.</Banner>
-        ) : (
-          <Banner tone="info">A licensed doctor will review your visit. We&apos;ll let you know when there&apos;s an update.</Banner>
-        ))}
+  // ---- Main column: status, what the doctor needs, the result and follow-ups.
+  const main: ReactNode[] = [];
 
-      {c.status === "needs_info" && (
-        <Card>
-          <Text style={{ color: colors.muted }}>Your doctor asks</Text>
-          <P>{c.pendingQuestion}</P>
-          <TextInput style={[s.input, { minHeight: 80, textAlignVertical: "top" }]} multiline value={answer} onChangeText={setAnswer} placeholder="Your answer" />
-          <Button
-            title="Send answer"
-            busy={busy}
-            disabled={!answer.trim()}
-            onPress={async () => {
-              setBusy(true);
-              try {
-                setC(await api.answer(c.id, answer.trim()));
-                setAnswer("");
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setBusy(false);
-              }
+  if (c.status === "needs_info")
+    main.push(
+      <Card key="ask" style={{ borderWidth: 2, borderColor: colors.accent }}>
+        <Pill label="Your doctor asks" tone="info" />
+        <H2>{c.pendingQuestion}</H2>
+        <Field multiline value={answer} onChangeText={setAnswer} placeholder="Your answer" />
+        <Button title="Send answer" busy={busy} disabled={!answer.trim()} onPress={() => run(() => api.answer(c.id, answer.trim()), () => setAnswer(""))} />
+        <P muted small>Your visit goes back to the top of the doctor&apos;s list as soon as you answer.</P>
+      </Card>,
+    );
+
+  if (c.status === "video_requested")
+    main.push(
+      <Card key="video" tone="danger">
+        <H2>Your doctor is ready to see you on video</H2>
+        <Button kind="danger" title="Join video visit" onPress={() => setError("Prototype: video calls aren't connected yet.")} />
+      </Card>,
+    );
+
+  if (c.status === "approved" && c.result)
+    main.push(
+      <Card key="result">
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Avatar text={initials(c.result.doctorName.replace(/^Dr\.?\s*/, ""))} tone="ok" />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{c.result.doctorName}</Text>
+            <P muted small>Signed {new Date(c.result.signedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</P>
+          </View>
+        </View>
+        <P>{c.result.patientMessage}</P>
+        <Divider />
+        <Text style={s.label}>Assessment</Text>
+        <P>{c.result.assessment}</P>
+        <Text style={s.label}>What to do</Text>
+        <P>{c.result.plan}</P>
+        {c.result.prescription && (
+          <View style={{ backgroundColor: colors.accentSoft, borderRadius: 14, padding: 14, gap: 4 }}>
+            <Text style={[s.label, { color: colors.accentInk }]}>Prescription</Text>
+            <P>{c.result.prescription}</P>
+          </View>
+        )}
+      </Card>,
+      <Banner key="worse" tone="warn">Get seen in person or call 911 if you get worse, have trouble breathing, or develop new symptoms.</Banner>,
+    );
+
+  if (c.status === "referred")
+    main.push(
+      <Banner key="ref" tone="warn" title="Please get seen in person">
+        {c.result?.patientMessage ?? c.referralReason ?? "Your doctor recommends an in-person visit."}
+      </Banner>,
+    );
+
+  if (done)
+    main.push(
+      <Card key="fu">
+        <H2>Questions for your doctor</H2>
+        {(c.followUps ?? []).length === 0 && <P muted small>Ask anything about your result. Your doctor replies here.</P>}
+        {(c.followUps ?? []).map((f, i) => (
+          <View
+            key={i}
+            style={{
+              alignSelf: f.from === "patient" ? "flex-end" : "flex-start",
+              backgroundColor: f.from === "patient" ? colors.accent : colors.bg,
+              borderRadius: 18,
+              borderBottomRightRadius: f.from === "patient" ? 6 : 18,
+              borderBottomLeftRadius: f.from === "patient" ? 18 : 6,
+              paddingVertical: 10,
+              paddingHorizontal: 14,
+              maxWidth: "85%",
+              gap: 2,
             }}
-          />
-          <P muted>Your visit goes back to the top of the doctor&apos;s list as soon as you answer.</P>
-        </Card>
-      )}
+          >
+            {f.from === "doctor" && <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>{f.doctorName}</Text>}
+            <Text style={{ color: f.from === "patient" ? "#fff" : colors.ink, fontSize: 16, lineHeight: 22 }}>{f.text}</Text>
+          </View>
+        ))}
+        {c.patientClosedAt ? (
+          <P muted small>You closed this visit. For a new problem, start a new visit.</P>
+        ) : (
+          <>
+            {c.followUps?.at(-1)?.from === "patient" && <P muted small>Your doctor will reply here. We&apos;ll notify you.</P>}
+            <Field multiline value={followUp} onChangeText={setFollowUp} placeholder="Type a question" style={{ minHeight: 70 }} />
+            <Button title="Send question" busy={busy} disabled={!followUp.trim()} onPress={() => run(() => api.followUp(c.id, followUp.trim()), () => setFollowUp(""))} />
+            <Button kind="ghost" title="I'm all set, close this visit" onPress={() => run(() => api.close(c.id))} />
+          </>
+        )}
+      </Card>,
+    );
 
-      {c.status === "video_requested" && (
-        <Card>
-          <P>Your doctor is ready to see you on video.</P>
-          <Button title="Join video visit" onPress={() => setError("Prototype: video calls aren't connected yet.")} />
-        </Card>
-      )}
-
-      {(c.labs ?? []).filter((l) => l.source === "ordered").map((l) => (
-        <Card key={l.id}>
-          <Text style={{ color: colors.muted }}>Lab work at {l.lab}</Text>
+  // ---- Side column: lab work.
+  const side = labs.map((l) => (
+    <Card key={l.id}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <H2>Lab work</H2>
+        <Pill label={l.status === "ordered" ? "To do" : l.results ? "Results in" : "Being reviewed"} tone={l.status === "ordered" ? "neuro" : "ok"} />
+      </View>
+      <P muted small>{l.lab}</P>
+      {l.status === "ordered" ? (
+        <>
           {l.tests.map((t) => (
             <P key={t}>• {t}</P>
           ))}
-          {l.instructions && <P muted>{l.instructions}</P>}
-          {l.status === "ordered" ? (
-            <>
-              <P muted>Bring a photo ID. Your doctor will review the results as soon as they come in.</P>
-              <Button kind="secondary" title="Find a Quest location" onPress={() => Linking.openURL(QUEST_LOCATOR)} />
-            </>
-          ) : l.results ? (
-            l.results.map((x, i) => (
-              <P key={i}>
-                {x.test}: {x.value} {x.unit}
-                {x.flag !== "normal" ? ` (${x.flag})` : ""}
-              </P>
-            ))
-          ) : (
-            <P muted>Results are in. Your doctor is reviewing them.</P>
-          )}
-        </Card>
-      ))}
-
-      {c.status === "approved" && c.result && (
-        <>
-          <Card>
-            <Text style={{ color: colors.muted }}>From {c.result.doctorName}</Text>
-            <P>{c.result.patientMessage}</P>
-          </Card>
-          <Card>
-            <Text style={{ color: colors.muted }}>Assessment</Text>
-            <P>{c.result.assessment}</P>
-            <Text style={{ color: colors.muted }}>What to do</Text>
-            <P>{c.result.plan}</P>
-            {c.result.prescription && (
-              <>
-                <Text style={{ color: colors.muted }}>Prescription</Text>
-                <P>{c.result.prescription}</P>
-              </>
-            )}
-          </Card>
-          <Banner tone="warn">Get seen in person or call 911 if you get worse, have trouble breathing, or develop new symptoms.</Banner>
+          {l.instructions && <Banner tone="info">{l.instructions}</Banner>}
+          <P muted small>Bring a photo ID. Your doctor reviews results as soon as they come in.</P>
+          <Button kind="secondary" title="Find a Quest location" onPress={() => Linking.openURL(QUEST_LOCATOR)} />
         </>
+      ) : l.results ? (
+        l.results.map((x, i) => (
+          <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, paddingVertical: 4 }}>
+            <Text style={{ flex: 1, color: colors.ink, fontSize: 15 }}>{x.test}</Text>
+            <Text style={{ color: FLAG_TONE[x.flag], fontWeight: x.flag === "normal" ? "400" : "700", fontSize: 15 }}>
+              {x.value} {x.unit}
+              {x.flag !== "normal" ? ` · ${x.flag}` : ""}
+            </Text>
+          </View>
+        ))
+      ) : (
+        <P muted>Results are in. Your doctor is reviewing them.</P>
+      )}
+    </Card>
+  ));
+
+  return (
+    <Screen>
+      <Card style={{ gap: 12 }}>
+        <Pill label={statusShort(c)} tone={statusTone(c)} />
+        <H1>{statusLabel(c)}</H1>
+        <P muted>{c.chiefComplaint}</P>
+        {(c.status === "submitted" || c.status === "in_review") && (
+          <P muted small>
+            {c.urgency === "neuro"
+              ? "Because you mentioned a nerve-related symptom, a doctor will start a video visit with you as soon as possible."
+              : "A licensed doctor will review your visit. We'll notify you when there's an update."}
+          </P>
+        )}
+      </Card>
+
+      {urgentNow && (
+        <Banner tone="danger" title="Your visit was moved up">
+          What you told us may need care soon, and your doctor has been alerted. If it is severe or getting worse, call 911 or go to
+          the nearest ER now.
+        </Banner>
+      )}
+      {(c.status === "submitted" || c.status === "in_review") && c.urgency === "neuro" && (
+        <Banner tone="neuro">If symptoms get worse, or you notice face drooping, arm weakness or slurred speech, call 911.</Banner>
       )}
 
-      {c.status === "referred" && (
-        <Banner tone="warn">{c.result?.patientMessage ?? c.referralReason ?? "Please get seen in person."}</Banner>
-      )}
-
-      {(c.status === "approved" || c.status === "referred") && (
-        <Card>
-          <Text style={{ color: colors.muted }}>Follow-up questions</Text>
-          {(c.followUps ?? []).map((f, i) => (
-            <View
-              key={i}
-              style={{
-                alignSelf: f.from === "patient" ? "flex-end" : "flex-start",
-                backgroundColor: f.from === "patient" ? colors.accent : colors.bg,
-                borderRadius: 12,
-                padding: 10,
-                maxWidth: "85%",
-              }}
-            >
-              {f.from === "doctor" && <Text style={{ color: colors.muted, fontSize: 12 }}>{f.doctorName}</Text>}
-              <Text style={{ color: f.from === "patient" ? "#fff" : colors.ink, fontSize: 16 }}>{f.text}</Text>
-            </View>
-          ))}
-          {c.patientClosedAt ? (
-            <P muted>You closed this visit. For a new problem, start a new visit.</P>
-          ) : (
-            <>
-              {c.followUps?.at(-1)?.from === "patient" && <P muted>Your doctor will reply here. We&apos;ll notify you.</P>}
-              <TextInput
-                style={[s.input, { minHeight: 70, textAlignVertical: "top" }]}
-                multiline
-                value={followUp}
-                onChangeText={setFollowUp}
-                placeholder="Questions about your result? Ask your doctor here."
-              />
-              <Button
-                title="Send question"
-                busy={busy}
-                disabled={!followUp.trim()}
-                onPress={async () => {
-                  setBusy(true);
-                  try {
-                    setC(await api.followUp(c.id, followUp.trim()));
-                    setFollowUp("");
-                  } catch (e) {
-                    setError((e as Error).message);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              />
-              <Button
-                kind="secondary"
-                title="I'm all set, close this visit"
-                onPress={async () => {
-                  try {
-                    setC(await api.close(c.id));
-                  } catch (e) {
-                    setError((e as Error).message);
-                  }
-                }}
-              />
-              <P muted>This visit stays open for questions until you close it.</P>
-            </>
-          )}
-        </Card>
+      {wide && side.length > 0 ? (
+        <View style={{ flexDirection: "row", gap: 16, alignItems: "flex-start" }}>
+          <View style={{ flex: 3, gap: 16 }}>{main}</View>
+          <View style={{ flex: 2, gap: 16 }}>{side}</View>
+        </View>
+      ) : (
+        <>
+          {main}
+          {side}
+        </>
       )}
 
       {error && <Banner tone="danger">{error}</Banner>}

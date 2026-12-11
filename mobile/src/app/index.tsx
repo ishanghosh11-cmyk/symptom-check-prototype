@@ -1,13 +1,20 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { api, ApiError, type TestPatient } from "../lib/api";
-import { Banner, Button, Card, Choice, H1, P, Screen } from "../lib/ui";
 import { askNotificationPermission } from "../lib/notify";
+import { Avatar, Banner, Card, Choice, Eyebrow, Grid, H1, P, PressableCard, SectionTitle, Screen, colors, initials, useLayout } from "../lib/ui";
 import { useVisit } from "../lib/visit";
+
+const STEPS = [
+  { n: "1", title: "Tell us your symptoms", body: "A few quick questions, in your own words." },
+  { n: "2", title: "A Texas doctor reviews", body: "Every answer is checked and signed by a licensed doctor." },
+  { n: "3", title: "Get your plan", body: "Advice, prescriptions or lab work, with follow-up questions open." },
+];
 
 export default function Welcome() {
   const { setPatient } = useVisit();
+  const { wide } = useLayout();
   const [consent, setConsent] = useState(false);
   const [patients, setPatients] = useState<TestPatient[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,33 +28,62 @@ export default function Welcome() {
 
   return (
     <Screen>
-      <H1>Feel sick? Get a doctor&apos;s answer.</H1>
-      <P>Tell us your symptoms. A licensed Texas doctor reviews every visit before you get an answer. The first 5 visits are free, then $15 each.</P>
-      <Banner tone="danger">This app is not for emergencies. If you think you are having an emergency, call 911. For a mental health crisis, call or text 988.</Banner>
-      <Banner tone="warn">Prototype: use a made-up test patient below. Do not enter real health information.</Banner>
-      <Card>
-        <Choice
-          label="I understand a doctor reviews my visit, AI helps organize my answers, and this is not for emergencies."
-          selected={consent}
-          onPress={() => setConsent(!consent)}
-        />
-      </Card>
-      <P muted>Continue as a test patient:</P>
+      <View style={{ gap: 10, paddingTop: wide ? 16 : 0 }}>
+        <Eyebrow>Symptom Check · Texas</Eyebrow>
+        <H1>Feel sick? Get a doctor&apos;s answer, fast.</H1>
+        <P muted>Your first 5 visits are free, then $15 each.</P>
+      </View>
+
+      <Grid columns={3}>
+        {STEPS.map((x) => (
+          <Card key={x.n} style={{ flexDirection: wide ? "column" : "row", alignItems: wide ? "flex-start" : "center", gap: 14 }}>
+            <Avatar text={x.n} size={38} />
+            <View style={{ flex: wide ? undefined : 1, gap: 2 }}>
+              <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{x.title}</Text>
+              <P muted small>{x.body}</P>
+            </View>
+          </Card>
+        ))}
+      </Grid>
+
+      <Banner tone="danger" title="Not for emergencies">
+        Call 911 for an emergency. For a mental health crisis, call or text 988.
+      </Banner>
+
+      <Choice
+        label="I understand a doctor reviews my visit, AI helps organize my answers, and this is not for emergencies."
+        selected={consent}
+        onPress={() => setConsent(!consent)}
+      />
+
+      <SectionTitle>Choose a test patient</SectionTitle>
+      <Banner tone="warn">Prototype: made-up patients only. Do not enter real health information.</Banner>
       {error && <Banner tone="danger">{error}</Banner>}
-      {!patients && !error && <ActivityIndicator />}
-      {patients?.map((p) => (
-        <Button
-          key={p.id}
-          kind="secondary"
-          disabled={!consent}
-          title={`${p.name}${p.testScenario ? ` · ${p.testScenario}` : ""}`}
-          onPress={() => {
-            setPatient(p);
-            void askNotificationPermission(p.id); // so we can tell them the moment the doctor replies
-            router.replace("/home");
-          }}
-        />
-      ))}
+      {!patients && !error && <ActivityIndicator style={{ marginTop: 12 }} />}
+      {patients && (
+        <Grid columns={2}>
+          {patients.map((p) => (
+            <PressableCard
+              key={p.id}
+              style={{ flexDirection: "row", alignItems: "center", gap: 14, opacity: consent ? 1 : 0.45 }}
+              onPress={() => {
+                if (!consent) return;
+                setPatient(p);
+                void askNotificationPermission(p.id); // so we can tell them the moment the doctor replies
+                router.replace("/home");
+              }}
+            >
+              <Avatar text={initials(p.name)} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{p.name}</Text>
+                {p.testScenario && <P muted small>{p.testScenario}</P>}
+              </View>
+              <Text style={{ color: colors.faint, fontSize: 22 }}>›</Text>
+            </PressableCard>
+          ))}
+        </Grid>
+      )}
+      {patients && !consent && <P muted small>Tick the box above to continue.</P>}
     </Screen>
   );
 }

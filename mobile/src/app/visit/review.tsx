@@ -1,15 +1,15 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { api, ApiError, type Sex } from "../../lib/api";
-import { Banner, Button, Card, Choice, H1, P, Screen, colors } from "../../lib/ui";
-
-const SEX_OPTIONS: { id: Sex; label: string }[] = [
-  { id: "female", label: "Female" },
-  { id: "male", label: "Male" },
-  { id: "intersex", label: "Intersex" },
-];
+import { Banner, Button, Card, Divider, H2, Header, P, Progress, Row, Screen, Segmented, colors, s } from "../../lib/ui";
 import { useVisit } from "../../lib/visit";
+
+const SEX_OPTIONS: { value: Sex; label: string }[] = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "intersex", label: "Intersex" },
+];
 
 export default function Review() {
   const { patient, setPatient, draft, resetDraft } = useVisit();
@@ -45,47 +45,54 @@ export default function Review() {
 
   return (
     <Screen
+      narrow
       footer={
         <>
           {error && <Banner tone="danger">{error}</Banner>}
-          <Button title="Send to a doctor" busy={busy} disabled={!sex} onPress={submit} />
-          <Button kind="secondary" title="Change my answers" onPress={() => router.back()} />
+          <Button title={free ? "Send to a doctor · Free" : "Send to a doctor · $15"} busy={busy} disabled={!sex} onPress={submit} />
+          <Button kind="ghost" title="Change my answers" onPress={() => router.back()} />
         </>
       }
     >
-      <H1>Check your answers</H1>
+      <Progress step={4} total={4} label="Step 4 of 4 · Review" />
+      <Header title="Check your answers" subtitle="Your doctor sees exactly this." />
+
       {needsSex && (
         <Card>
-          <Text style={{ color: colors.muted }}>Sex assigned at birth (required, saved to your profile)</Text>
-          {SEX_OPTIONS.map((o) => (
-            <Choice key={o.id} label={o.label} selected={sex === o.id} onPress={() => setSex(o.id)} />
-          ))}
+          <H2>Sex assigned at birth</H2>
+          <P muted small>Required. Saved to your profile so you only answer once.</P>
+          <Segmented options={SEX_OPTIONS} value={sex} onChange={setSex} />
         </Card>
       )}
+
       <Card>
-        <Text style={{ color: colors.muted }}>What&apos;s bothering you</Text>
+        <Text style={s.label}>What&apos;s bothering you</Text>
         <P>{draft.complaint}</P>
+        {draft.answers.map((a) => (
+          <View key={a.question} style={{ gap: 6 }}>
+            <Divider />
+            <Text style={s.label}>{a.question}</Text>
+            <P>{a.answer}</P>
+          </View>
+        ))}
       </Card>
-      {draft.answers.map((a) => (
-        <Card key={a.question}>
-          <Text style={{ color: colors.muted }}>{a.question}</Text>
-          <P>{a.answer}</P>
-        </Card>
-      ))}
-      <Banner tone="info">
+
+      <Banner tone={free ? "ok" : "info"}>
         {free
-          ? `This visit is free. You have ${patient.freeVisitsLeft} free visits left.`
+          ? `This visit is free. You have ${patient.freeVisitsLeft} free ${patient.freeVisitsLeft === 1 ? "visit" : "visits"} left.`
           : "This visit is $15. (Prototype: no payment is taken.)"}
       </Banner>
+
       {!patient.historyComplete && (
-        <Banner tone="warn">
-          You haven&apos;t added your medical and prescription history yet. The doctor can still advise you, but
-          can&apos;t prescribe until it&apos;s on file.
-        </Banner>
+        <Card tone="warn">
+          <Row
+            title="Add your health history"
+            subtitle="Your doctor can still advise you, but can't prescribe until it's on file."
+            onPress={() => router.push("/history")}
+          />
+        </Card>
       )}
-      {!patient.historyComplete && (
-        <Button kind="secondary" title="Add my health history now" onPress={() => router.push("/history")} />
-      )}
+      <Text style={{ color: colors.faint, fontSize: 13, textAlign: "center" }}>A licensed Texas doctor reviews every visit.</Text>
     </Screen>
   );
 }
