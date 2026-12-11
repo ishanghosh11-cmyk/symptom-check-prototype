@@ -1,0 +1,21 @@
+import { readDb } from "@/lib/store";
+
+// The dashboard polls this every few seconds. It returns a short signature of the data, which changes
+// whenever any case changes, plus the newest patient reply to a doctor's question.
+export async function GET() {
+  const db = await readDb();
+  const newest = db.cases.reduce((m, c) => (c.updatedAt > m ? c.updatedAt : m), "");
+  let lastReply: { caseId: string; patientName: string; at: string } | null = null;
+  for (const c of db.cases) {
+    for (const a of c.answers) {
+      if (a.askedBy === "doctor" && (!lastReply || a.at > lastReply.at)) {
+        const p = db.patients.find((x) => x.id === c.patientId);
+        lastReply = { caseId: c.id, patientName: p?.name ?? "A patient", at: a.at };
+      }
+    }
+  }
+  return Response.json(
+    { signature: `${db.cases.length}:${newest}`, lastReply },
+    { headers: { "cache-control": "no-store" } },
+  );
+}

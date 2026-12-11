@@ -111,6 +111,7 @@ export async function patientAnswers(caseId: string, answer: string): Promise<Ca
     c.pendingQuestion = undefined;
     c.status = "submitted";
     c.returnedToTopAt = now; // back to the top of the queue, not the back of the line
+    c.aiDraft = undefined; // the AI draft is rebuilt with the new answer when the doctor next views the case
     c.updatedAt = now;
     return c;
   });

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LiveUpdates } from "@/components/LiveUpdates";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +16,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/" className="brand">
             Doctor dashboard
           </Link>
-          <span className="badge warn">Prototype: made-up patients only</span>
+          <span style={{ display: "flex", gap: 12, alignItems: "center", marginLeft: "auto" }}>
+            <LiveUpdates />
+            <span className="badge warn">Prototype: made-up patients only</span>
+          </span>
         </header>
         <main className="page">{children}</main>
       </body>
