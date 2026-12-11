@@ -5,11 +5,14 @@ import { notFound } from "next/navigation";
 import { SPECIALTY_LABEL, StatusBadge, UrgencyBadge } from "@/components/badges";
 import { CaseActions } from "@/components/CaseActions";
 import { ageOf, historyCompleteForPrescribing } from "@/lib/rules";
+import { ensureDraft } from "@/lib/cases";
 import { readDb } from "@/lib/store";
 
 async function CaseView({ params }: { params: Promise<{ id: string }> }) {
   await connection(); // always read fresh data at request time
   const { id } = await params;
+  // Cases without a draft yet (like the sample cases) get one the first time a doctor opens them.
+  await ensureDraft(id);
   const db = await readDb();
   const c = db.cases.find((x) => x.id === id);
   if (!c) notFound();
