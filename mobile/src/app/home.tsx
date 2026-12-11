@@ -30,17 +30,22 @@ export default function Home() {
   }
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <Button
+          title="Start a new visit"
+          onPress={() => {
+            resetDraft();
+            router.push("/visit/emergency");
+          }}
+        />
+      }
+    >
       <H1>Hi, {patient.name.split(" ")[0]}</H1>
-      <Button
-        title="Start a new visit"
-        onPress={() => {
-          resetDraft();
-          router.push("/visit/emergency");
-        }}
-      />
       <P muted>
-        {patient.freeVisitsLeft > 0 ? `${patient.freeVisitsLeft} free visits left, then $15 per visit.` : "Visits are $15 each."}
+        {patient.freeVisitsLeft > 0
+          ? `${patient.freeVisitsLeft} free visits left, then $15 per visit.`
+          : "Visits are $15 each."}
       </P>
       {error && <Banner tone="danger">{error}</Banner>}
       {cases.length === 0 && !error && <P muted>No visits yet.</P>}

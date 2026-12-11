@@ -11,7 +11,26 @@ export default function EmergencyCheck() {
   const toggle = (sign: string) => setChecked((c) => (c.includes(sign) ? c.filter((x) => x !== sign) : [...c, sign]));
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <>
+          <Button
+            title="Continue"
+            disabled={injury === null}
+            onPress={() => {
+              if (checked.length > 0) {
+                const crisis = checked.includes("Thoughts of hurting yourself or someone else");
+                router.replace({ pathname: "/stop", params: { kind: crisis ? "crisis" : "emergency" } });
+              } else if (injury) {
+                router.replace({ pathname: "/stop", params: { kind: "injury" } });
+              } else {
+                router.push("/visit/complaint");
+              }
+            }}
+          />
+        </>
+      }
+    >
       <H1>First, a quick safety check</H1>
       <P>Do you have any of these right now? Tick any that apply.</P>
       <Card>
@@ -24,20 +43,6 @@ export default function EmergencyCheck() {
         <Choice label="Yes" selected={injury === true} onPress={() => setInjury(true)} />
         <Choice label="No" selected={injury === false} onPress={() => setInjury(false)} />
       </Card>
-      <Button
-        title="Continue"
-        disabled={injury === null}
-        onPress={() => {
-          if (checked.length > 0) {
-            const crisis = checked.includes("Thoughts of hurting yourself or someone else");
-            router.replace({ pathname: "/stop", params: { kind: crisis ? "crisis" : "emergency" } });
-          } else if (injury) {
-            router.replace({ pathname: "/stop", params: { kind: "injury" } });
-          } else {
-            router.push("/visit/complaint");
-          }
-        }}
-      />
     </Screen>
   );
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export const colors = {
   bg: "#f6f7f9",
@@ -17,11 +18,38 @@ export const colors = {
   amberBg: "#fff8c5",
 };
 
-export function Screen({ children }: { children: ReactNode }) {
+/**
+ * A scrolling screen. `footer` stays pinned at the bottom, within thumb reach, for the main action.
+ * contentInsetAdjustmentBehavior keeps content out from under the iOS navigation bar.
+ */
+export function Screen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+  const insets = useSafeAreaInsets();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 32 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+      {footer && (
+        <View
+          style={{
+            paddingHorizontal: 20,
+            paddingTop: 12,
+            paddingBottom: Math.max(insets.bottom, 16),
+            gap: 10,
+            backgroundColor: colors.card,
+            borderTopWidth: 1,
+            borderTopColor: colors.line,
+          }}
+        >
+          {footer}
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -57,7 +85,11 @@ export function Button({
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled || busy}
-      style={({ pressed }) => [s.btn, { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }, kind === "secondary" && { borderWidth: 1, borderColor: colors.line }]}
+      style={({ pressed }) => [
+        s.btn,
+        { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
+        kind === "secondary" && { borderWidth: 1, borderColor: colors.line },
+      ]}
     >
       {busy ? <ActivityIndicator color={fg} /> : <Text style={[s.btnText, { color: fg }]}>{title}</Text>}
     </Pressable>
@@ -81,7 +113,13 @@ export function Choice({ label, selected, onPress }: { label: string; selected: 
 }
 
 export function Banner({ children, tone }: { children: ReactNode; tone: "info" | "danger" | "neuro" | "ok" | "warn" }) {
-  const bg = { info: "#ddf4ff", danger: colors.redBg, neuro: colors.purpleBg, ok: colors.greenBg, warn: colors.amberBg }[tone];
+  const bg = {
+    info: "#ddf4ff",
+    danger: colors.redBg,
+    neuro: colors.purpleBg,
+    ok: colors.greenBg,
+    warn: colors.amberBg,
+  }[tone];
   return (
     <View style={{ backgroundColor: bg, borderRadius: 10, padding: 12 }}>
       <Text style={{ fontSize: 15, color: colors.ink, lineHeight: 21 }}>{children}</Text>
@@ -90,11 +128,26 @@ export function Banner({ children, tone }: { children: ReactNode; tone: "info" |
 }
 
 export const s = StyleSheet.create({
-  card: { backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.line, padding: 16, gap: 8 },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 16,
+    gap: 8,
+  },
   h1: { fontSize: 24, fontWeight: "700", color: colors.ink },
   p: { fontSize: 16, color: colors.ink, lineHeight: 23 },
   label: { fontSize: 13, color: colors.muted, textTransform: "uppercase", letterSpacing: 0.5 },
-  input: { backgroundColor: "#fff", borderWidth: 1, borderColor: colors.line, borderRadius: 10, padding: 12, fontSize: 16, minHeight: 48 },
+  input: {
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 10,
+    padding: 12,
+    fontSize: 16,
+    minHeight: 48,
+  },
   btn: { borderRadius: 10, paddingVertical: 14, alignItems: "center" },
   btnText: { fontSize: 17, fontWeight: "600" },
   choice: { borderWidth: 1, borderColor: colors.line, backgroundColor: "#fff", borderRadius: 10, padding: 14 },

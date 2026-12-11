@@ -10,7 +10,24 @@ export default function Complaint() {
   const [area, setArea] = useState(draft.bodyArea);
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <>
+          <Button
+            title="Next"
+            disabled={text.trim().length < 3 || !area}
+            onPress={() => {
+              if (area === "bones_joints") {
+                router.replace({ pathname: "/stop", params: { kind: "injury" } });
+                return;
+              }
+              setDraft({ complaint: text.trim(), bodyArea: area, answers: [] });
+              router.push("/visit/questions");
+            }}
+          />
+        </>
+      }
+    >
       <H1>What&apos;s bothering you?</H1>
       <P muted>Describe it in your own words. A doctor will read exactly what you write.</P>
       <TextInput
@@ -26,18 +43,6 @@ export default function Complaint() {
           <Choice key={a.id} label={a.label} selected={area === a.id} onPress={() => setArea(a.id)} />
         ))}
       </Card>
-      <Button
-        title="Next"
-        disabled={text.trim().length < 3 || !area}
-        onPress={() => {
-          if (area === "bones_joints") {
-            router.replace({ pathname: "/stop", params: { kind: "injury" } });
-            return;
-          }
-          setDraft({ complaint: text.trim(), bodyArea: area, answers: [] });
-          router.push("/visit/questions");
-        }}
-      />
     </Screen>
   );
 }
