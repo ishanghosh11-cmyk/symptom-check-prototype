@@ -13,6 +13,7 @@ import {
   isMoreUrgent,
 } from "./rules";
 import { newId, readDb, updateDb } from "./store";
+import { prescriptionConflicts } from "./allergies";
 import { LAB_NAME } from "./labs";
 import { SEXES, type Answer, type Case, type LabResult, type Sex, type Urgency } from "./types";
 
@@ -173,7 +174,15 @@ export async function patientCloses(caseId: string): Promise<Case> {
 
 export type DoctorAction =
   | { kind: "open" }
-  | { kind: "approve"; assessment: string; plan: string; prescription?: string; patientMessage: string; edited: boolean }
+  | {
+      kind: "approve";
+      assessment: string;
+      plan: string;
+      prescription?: string;
+      patientMessage: string;
+      edited: boolean;
+      allergyAcknowledged?: boolean; // doctor saw the allergy warning and prescribes anyway
+    }
   | { kind: "ask"; question: string }
   | { kind: "refer"; reason: string }
   | { kind: "video" }
@@ -305,6 +314,14 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
         }
         if (action.prescription && !historyCompleteForPrescribing(patient)) {
           throw new CaseError("Prescribing needs the patient's full medical and prescription history on file.", 409, "history_incomplete");
+        }
+        const conflicts = action.prescription ? prescriptionConflicts(action.prescription, patient.allergies) : [];
+        if (conflicts.length && !action.allergyAcknowledged) {
+          throw new CaseError(
+            `Allergy warning: ${conflicts.map((x) => `${x.drug} is in the ${x.family} family (patient allergy: ${x.allergy})`).join("; ")}.`,
+            409,
+            "allergy_conflict",
+          );
         }
         c.status = "approved";
         c.result = {

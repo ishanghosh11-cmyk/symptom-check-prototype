@@ -95,3 +95,5 @@ label.check input { margin-top: 3px; }
 .pill.neuro.on { background: #f3ecfd; color: var(--neuro); border-color: var(--neuro); }
 .pill.red.on { background: #ffebe9; color: var(--red); border-color: var(--red); }
 .pill.warn.on { background: #fff8c5; color: var(--amber); border-color: #d4a72c; }
+.allergy-box { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: #fff5f5; border: 1px solid #ffcecb; font-size: 14px; }
+.allergy-box.none { background: #f6f8fa; border-color: var(--line); }

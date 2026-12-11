@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { allergyFamilies, prescriptionConflicts } from "@/lib/allergies";
 import type { Case, DoctorResult } from "@/lib/types";
 
 // Prototype: acts as the launch ER doctor. Real app: the signed-in doctor.
@@ -12,6 +13,7 @@ interface Props {
   urgency: Case["urgency"];
   visitType: Case["visitType"];
   historyComplete: boolean;
+  allergies: string[];
   defaults: { assessment: string; plan: string; patientMessage: string };
   result?: DoctorResult;
   pendingQuestion?: string;
@@ -26,6 +28,7 @@ export function CaseActions(props: Props) {
   const [patientMessage, setPatientMessage] = useState(props.defaults.patientMessage);
   const [question, setQuestion] = useState("");
   const [reason, setReason] = useState("");
+  const [allergyOk, setAllergyOk] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -110,6 +113,7 @@ export function CaseActions(props: Props) {
   }
 
   const neuroNeedsVideo = props.urgency === "neuro" && props.status !== "video_requested";
+  const rxConflicts = prescriptionConflicts(prescription, props.allergies);
 
   return (
     <div>
@@ -125,6 +129,8 @@ export function CaseActions(props: Props) {
       <input type="text" value={assessment} onChange={(e) => setAssessment(e.target.value)} />
       <label>Plan</label>
       <textarea value={plan} onChange={(e) => setPlan(e.target.value)} />
+      <AllergyBox allergies={props.allergies} />
+      {planConflicts(plan, props.allergies)}
       <label>
         Prescription (optional)
         {!props.historyComplete && " · locked until the patient's full medical and prescription history is on file"}
@@ -136,13 +142,23 @@ export function CaseActions(props: Props) {
         placeholder={props.historyComplete ? "Drug, dose, quantity, pharmacy" : "Ask the patient for their history first"}
         onChange={(e) => setPrescription(e.target.value)}
       />
+      {rxConflicts.length > 0 && (
+        <div className="alert error">
+          <strong>Allergy warning:</strong>{" "}
+          {rxConflicts.map((x) => `${x.drug} is in the ${x.family} family (patient is allergic to ${x.allergy})`).join("; ")}.
+          <label className="check" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={allergyOk} onChange={(e) => setAllergyOk(e.target.checked)} />
+            <span>I reviewed this allergy and still want to prescribe it.</span>
+          </label>
+        </div>
+      )}
       <label>Message the patient will see</label>
       <textarea value={patientMessage} onChange={(e) => setPatientMessage(e.target.value)} />
 
       <div className="actions">
         <button
           className="primary"
-          disabled={busy || neuroNeedsVideo || !assessment.trim() || !plan.trim()}
+          disabled={busy || neuroNeedsVideo || !assessment.trim() || !plan.trim() || (rxConflicts.length > 0 && !allergyOk)}
           title={neuroNeedsVideo ? "Neurological cases need a video visit or a referral" : undefined}
           onClick={() =>
             act({
@@ -151,6 +167,7 @@ export function CaseActions(props: Props) {
               plan,
               prescription: prescription.trim() || undefined,
               patientMessage,
+              allergyAcknowledged: rxConflicts.length > 0 && allergyOk,
               edited:
                 assessment !== props.defaults.assessment ||
                 plan !== props.defaults.plan ||
@@ -188,6 +205,47 @@ export function CaseActions(props: Props) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Allergies and the drug families to avoid, right next to the prescription box. */
+function AllergyBox({ allergies }: { allergies: string[] }) {
+  if (allergies.length === 0) {
+    return (
+      <div className="allergy-box none">
+        <strong>Allergies:</strong> none reported. Confirm with the patient before prescribing.
+      </div>
+    );
+  }
+  return (
+    <div className="allergy-box">
+      <strong>Allergies</strong>
+      {allergyFamilies(allergies).map(({ allergy, family }) => (
+        <div key={allergy} style={{ marginTop: 6 }}>
+          <span className="badge red">{allergy}</span>{" "}
+          {family ? (
+            <>
+              <strong>{family.family}:</strong> avoid {family.drugs.slice(0, 6).join(", ")}
+              {family.related && <div className="muted" style={{ fontSize: 13 }}>Also consider: {family.related}</div>}
+            </>
+          ) : (
+            <span className="muted">No drug family on file for this allergy (food or other). Check before prescribing.</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Warns when the plan text names a drug in an allergy family (the AI draft can suggest one). */
+function planConflicts(plan: string, allergies: string[]) {
+  const hits = prescriptionConflicts(plan, allergies);
+  if (hits.length === 0) return null;
+  return (
+    <div className="alert error" style={{ fontSize: 14 }}>
+      The plan mentions {hits.map((x) => `${x.drug} (${x.family})`).join(", ")}, but the patient is allergic to{" "}
+      {[...new Set(hits.map((x) => x.allergy))].join(", ")}. Choose another drug.
     </div>
   );
 }

@@ -180,6 +180,7 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
           urgency={c.urgency}
           visitType={c.visitType}
           historyComplete={historyOk}
+          allergies={p.allergies}
           defaults={{
             assessment: d?.differential[0]?.condition ?? "",
             plan: d?.suggestedPlan ?? "",
