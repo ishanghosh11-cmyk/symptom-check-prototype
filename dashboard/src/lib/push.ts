@@ -1,6 +1,9 @@
 // Push notifications through the Expo push service. Each phone registers a token when the patient
 // signs in. Messages never contain health details, only "you have an update", because lock screens
 // are visible to anyone nearby. Real launch: sign a BAA-compatible setup or keep messages generic like this.
+/** Prototype only: every test patient's notifications go to the tester's phone, labeled with the patient's name. */
+export const TEST_PHONE_GETS_ALL = process.env.TEST_PHONE_GETS_ALL !== "false";
+
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
 export const PUSH_MESSAGES = {
@@ -24,6 +27,7 @@ export async function sendPush(
   msg: { title: string; body: string },
   caseId: string,
   patientId: string,
+  patientName?: string,
 ): Promise<{ result: "sent" | "no_phone" | "failed"; phones: number; dead: string[] }> {
   const to = (tokens ?? []).filter((t) => t.startsWith("ExponentPushToken[") || t.startsWith("ExpoPushToken["));
   if (to.length === 0) return { result: "no_phone", phones: 0, dead: [] };
@@ -34,7 +38,8 @@ export async function sendPush(
       body: JSON.stringify(
         to.map((t) => ({
           to: t,
-          title: msg.title,
+          // With one test phone for everyone, say which test patient it's for. Never do this for real patients.
+          title: TEST_PHONE_GETS_ALL && patientName ? `${patientName}: ${msg.title}` : msg.title,
           body: msg.body,
           sound: "default",
           badge: 1,

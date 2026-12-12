@@ -95,7 +95,7 @@ export function UpdateWatcher() {
     const patientId = typeof data.patientId === "string" ? data.patientId : null;
     if (!caseId) return;
     void (async () => {
-      if (!patient && patientId) {
+      if (patientId && patient?.id !== patientId) {
         try {
           const p = (await api.patients()).find((x) => x.id === patientId);
           if (p) {

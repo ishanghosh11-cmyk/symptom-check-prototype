@@ -198,7 +198,11 @@ function isOpenStatus(s: Case["status"]): boolean {
 
 export async function doctorAct(caseId: string, doctorId: string, action: DoctorAction): Promise<Case> {
   let tokens: string[] | undefined;
-  const c = await doctorActInDb(caseId, doctorId, action, (t) => (tokens = t));
+  let patientName: string | undefined;
+  const c = await doctorActInDb(caseId, doctorId, action, (t, name) => {
+    tokens = t;
+    patientName = name;
+  });
   const msg =
     action.kind === "approve" && action.prescription?.trim()
       ? PUSH_MESSAGES.approve_rx
@@ -206,7 +210,7 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
         ? PUSH_MESSAGES[action.kind as keyof typeof PUSH_MESSAGES]
         : undefined;
   if (msg) {
-    const sent = await sendPush(tokens, msg, c.id, c.patientId);
+    const sent = await sendPush(tokens, msg, c.id, c.patientId, patientName);
     const notice = { title: msg.title, at: new Date().toISOString(), result: sent.result, phones: sent.phones };
     return updateDb((db) => {
       const p = db.patients.find((x) => x.id === c.patientId);
@@ -219,14 +223,19 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
   return c;
 }
 
-function doctorActInDb(caseId: string, doctorId: string, action: DoctorAction, onTokens: (t?: string[]) => void): Promise<Case> {
+function doctorActInDb(
+  caseId: string,
+  doctorId: string,
+  action: DoctorAction,
+  onTokens: (t?: string[], name?: string) => void,
+): Promise<Case> {
   return updateDb((db) => {
     const c = db.cases.find((x) => x.id === caseId);
     if (!c) throw new CaseError("Case not found", 404, "not_found");
     const doctor = db.doctors.find((d) => d.id === doctorId);
     if (!doctor) throw new CaseError("Unknown doctor", 404, "unknown_doctor");
     const patient = db.patients.find((p) => p.id === c.patientId)!;
-    onTokens(patient.pushTokens);
+    onTokens(patient.pushTokens, patient.name);
     if (!doctor.licensedStates.includes(patient.state)) {
       throw new CaseError("Doctor is not licensed in the patient's state.", 403, "not_licensed");
     }

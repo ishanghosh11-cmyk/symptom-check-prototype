@@ -1,6 +1,7 @@
 import { CaseError } from "@/lib/cases";
 import { errorResponse } from "@/lib/http";
 import { updateDb } from "@/lib/store";
+import { TEST_PHONE_GETS_ALL } from "@/lib/push";
 
 // The phone app sends its Expo push token here after the patient allows notifications.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -13,9 +14,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     await updateDb((db) => {
       const p = db.patients.find((x) => x.id === id);
       if (!p) throw new CaseError("Unknown patient", 404, "unknown_patient");
-      // One phone moves between test patients, so a token belongs to one patient at a time.
-      for (const other of db.patients) other.pushTokens = other.pushTokens?.filter((t) => t !== token);
-      p.pushTokens = [...new Set([...(p.pushTokens ?? []), token])].slice(-5);
+      // Prototype: one tester's phone stands in for every test patient, so register it for all of them and
+      // the phone gets every doctor notification. A real launch gives each patient only their own phones.
+      const targets = TEST_PHONE_GETS_ALL ? db.patients : [p];
+      for (const x of targets) x.pushTokens = [...new Set([...(x.pushTokens ?? []), token])].slice(-5);
     });
     return Response.json({ ok: true });
   } catch (err) {

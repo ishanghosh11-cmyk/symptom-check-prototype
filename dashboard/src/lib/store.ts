@@ -37,7 +37,10 @@ export function updateDb<T>(fn: (db: Db) => T | Promise<T>): Promise<T> {
 
 export async function resetDb(): Promise<void> {
   await updateDb((db) => {
+    // Keep the phones that signed up for notifications, so a reset doesn't silence the test phone.
+    const phones = [...new Set(db.patients.flatMap((p) => p.pushTokens ?? []))];
     Object.assign(db, seedDb());
+    if (phones.length) for (const p of db.patients) p.pushTokens = phones.slice(-5);
   });
 }
 
