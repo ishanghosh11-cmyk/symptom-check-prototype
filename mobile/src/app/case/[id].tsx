@@ -169,7 +169,6 @@ export default function CaseScreen() {
             {c.followUps?.at(-1)?.from === "patient" && <P muted small>Your doctor will reply here. We&apos;ll notify you.</P>}
             <Field multiline value={followUp} onChangeText={setFollowUp} placeholder="Type a question" style={{ minHeight: 70 }} />
             <Button title="Send question" busy={busy} disabled={!followUp.trim()} onPress={() => run(() => api.followUp(c.id, followUp.trim()), () => setFollowUp(""))} />
-            <Button kind="ghost" title="End visit" onPress={() => setConfirmEnd(true)} />
           </>
         )}
       </Card>,
@@ -273,7 +272,7 @@ export default function CaseScreen() {
     </Card>
   ));
 
-  // The patient can end the visit once the doctor has answered (top right, and at the bottom of the questions card).
+  // The patient can end the visit once the doctor has answered: top right, and at the very bottom of the page.
   const canEnd = done && !c.patientClosedAt;
   const endVisit = () => run(() => api.close(c.id), () => setConfirmEnd(false));
 
@@ -343,6 +342,7 @@ export default function CaseScreen() {
       )}
 
       {error && <Banner tone="danger">{error}</Banner>}
+      {canEnd && <Button kind="secondary" title="End visit" onPress={() => setConfirmEnd(true)} />}
     </Screen>
   );
 }
