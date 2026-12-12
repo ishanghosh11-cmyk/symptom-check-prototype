@@ -16,13 +16,14 @@ import { useVisit } from "./visit";
 const POLL_MS = 10_000;
 
 const MESSAGES: Partial<Record<CaseStatus, { title: string; body: string }>> = {
-  needs_info: { title: "Your doctor has a question for you", body: "Tap to answer. Answering quickly keeps your visit at the top of the list." },
+  needs_info: { title: "New message from your doctor: a question for you", body: "Tap to answer. Answering quickly keeps your visit at the top of the list." },
   video_requested: { title: "Your doctor is ready for a video visit", body: "Tap to join now." },
   awaiting_labs: { title: "Your doctor ordered lab work", body: "Tap to see which tests and find a Quest location." },
   approved: { title: "Your doctor's answer is ready", body: "Tap to read it." },
   referred: { title: "Please get seen in person", body: "Tap for details." },
 };
-const DOCTOR_REPLY = { title: "Your doctor replied to your question", body: "Tap to read it." };
+const DOCTOR_REPLY = { title: "New message from your doctor", body: "Your doctor replied to your question. Tap to read it." };
+const RX = { title: "Your doctor sent a prescription", body: "Tap to see your doctor's answer and pharmacy details." };
 const LABS_IN = { title: "Your lab results are in", body: "Your doctor is reviewing them. Tap to see your visit." };
 
 const labsIn = (c: PatientCase) => (c.labs ?? []).filter((l) => l.source === "ordered" && l.status === "resulted").length;
@@ -36,7 +37,7 @@ if (Platform.OS !== "web") {
       shouldShowBanner: true,
       shouldShowList: true,
       shouldPlaySound: true,
-      shouldSetBadge: false,
+      shouldSetBadge: true,
     }),
   });
 }
@@ -62,7 +63,7 @@ export async function askNotificationPermission(patientId: string): Promise<void
   }
 }
 
-async function notify(caseId: string, msg: { title: string; body: string }) {
+async function notify(caseId: string, patientId: string, msg: { title: string; body: string }) {
   if (Platform.OS === "web") {
     if (typeof Notification !== "undefined" && Notification.permission === "granted") {
       const n = new Notification(msg.title, { body: msg.body });
@@ -70,29 +71,51 @@ async function notify(caseId: string, msg: { title: string; body: string }) {
     }
     return;
   }
-  await Notifications.scheduleNotificationAsync({ content: { ...msg, data: { caseId } }, trigger: null });
+  await Notifications.scheduleNotificationAsync({ content: { ...msg, data: { caseId, patientId } }, trigger: null });
 }
 
 /** Watches the signed-in patient's visits and alerts them when the doctor acts. Mount once, in the root layout. */
 export function UpdateWatcher() {
-  const { patient } = useVisit();
+  const { patient, setPatient, setConsented } = useVisit();
   const seen = useRef<Map<string, { status: CaseStatus; replies: number; labs: number }> | null>(null);
   const [banner, setBanner] = useState<{ caseId: string; title: string } | null>(null);
   const insets = useSafeAreaInsets();
 
-  // Tapping a phone notification opens that visit.
+  // Tapping a phone notification opens that visit. This also covers the app being fully closed:
+  // the tap launches the app, and we sign the test patient back in before opening the visit.
+  const lastTap = Notifications.useLastNotificationResponse();
+  const handled = useRef<string | null>(null);
   useEffect(() => {
-    if (Platform.OS === "web") return;
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-      const caseId = r.notification.request.content.data?.caseId;
-      if (typeof caseId === "string") router.push(`/case/${caseId}`);
-    });
-    return () => sub.remove();
-  }, []);
+    if (Platform.OS === "web" || !lastTap) return;
+    const id = lastTap.notification.request.identifier;
+    if (handled.current === id) return;
+    handled.current = id;
+    const data = lastTap.notification.request.content.data ?? {};
+    const caseId = typeof data.caseId === "string" ? data.caseId : null;
+    const patientId = typeof data.patientId === "string" ? data.patientId : null;
+    if (!caseId) return;
+    void (async () => {
+      if (!patient && patientId) {
+        try {
+          const p = (await api.patients()).find((x) => x.id === patientId);
+          if (p) {
+            setConsented(true); // they agreed when they first picked this patient
+            setPatient(p);
+            router.replace("/home");
+          }
+        } catch {
+          // Server unreachable: still open the visit screen, which shows its own error.
+        }
+      }
+      router.push(`/case/${caseId}`);
+      Notifications.clearLastNotificationResponse();
+    })();
+  }, [lastTap, patient, setPatient, setConsented]);
 
   useEffect(() => {
     seen.current = null;
     if (!patient) return;
+    if (Platform.OS !== "web") void Notifications.setBadgeCountAsync(0); // they've opened the app, clear the red dot
     let stopped = false;
     const check = async () => {
       try {
@@ -109,11 +132,13 @@ export function UpdateWatcher() {
               : before && labsIn(c) > before.labs
                 ? LABS_IN
                 : before?.status !== c.status
-                  ? MESSAGES[c.status]
+                  ? c.status === "approved" && c.result?.prescription
+                    ? RX
+                    : MESSAGES[c.status]
                   : undefined;
           if (msg) {
             setBanner({ caseId: c.id, title: msg.title });
-            if (!remotePush) await notify(c.id, msg); // with push on, the server already sent it
+            if (!remotePush) await notify(c.id, patient.id, msg); // with push on, the server already sent it
           }
         }
       } catch {

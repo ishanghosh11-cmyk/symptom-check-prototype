@@ -199,8 +199,20 @@ function isOpenStatus(s: Case["status"]): boolean {
 export async function doctorAct(caseId: string, doctorId: string, action: DoctorAction): Promise<Case> {
   let tokens: string[] | undefined;
   const c = await doctorActInDb(caseId, doctorId, action, (t) => (tokens = t));
-  const msg = action.kind in PUSH_MESSAGES ? PUSH_MESSAGES[action.kind as keyof typeof PUSH_MESSAGES] : undefined;
-  if (msg) await sendPush(tokens, msg, c.id);
+  const msg =
+    action.kind === "approve" && action.prescription?.trim()
+      ? PUSH_MESSAGES.approve_rx
+      : action.kind in PUSH_MESSAGES
+        ? PUSH_MESSAGES[action.kind as keyof typeof PUSH_MESSAGES]
+        : undefined;
+  if (msg) {
+    const dead = await sendPush(tokens, msg, c.id, c.patientId);
+    if (dead.length)
+      await updateDb((db) => {
+        const p = db.patients.find((x) => x.id === c.patientId);
+        if (p) p.pushTokens = p.pushTokens?.filter((t) => !dead.includes(t));
+      });
+  }
   return c;
 }
 

@@ -4,27 +4,62 @@
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
 export const PUSH_MESSAGES = {
-  ask: { title: "Your doctor has a question for you", body: "Tap to answer. Answering quickly keeps your visit at the top of the list." },
+  ask: { title: "New message from your doctor: a question for you", body: "Tap to answer. Answering quickly keeps your visit at the top of the list." },
   video: { title: "Your doctor is ready for a video visit", body: "Tap to join now." },
-  order_labs: { title: "Your doctor ordered lab work", body: "Tap to see which tests and find a Quest location." },
+  order_labs: { title: "Your doctor ordered lab work", body: "Tap to see what to do next and find a Quest location near you." },
   approve: { title: "Your doctor's answer is ready", body: "Tap to read it." },
+  approve_rx: { title: "Your doctor sent a prescription", body: "Tap to see your doctor's answer and pharmacy details." },
   refer: { title: "Please get seen in person", body: "Tap for details." },
-  reply_followup: { title: "Your doctor replied to your question", body: "Tap to read it." },
+  reply_followup: { title: "New message from your doctor", body: "Your doctor replied to your question. Tap to read it." },
   lab_results: { title: "Your lab results are in", body: "Your doctor is reviewing them. Tap to see your visit." },
 } as const;
 
-export async function sendPush(tokens: string[] | undefined, msg: { title: string; body: string }, caseId: string): Promise<void> {
+/**
+ * Sends a push to every phone registered for the patient. Delivered by Apple/Google even when the app is
+ * closed or swiped away. Returns tokens Expo says are dead (app deleted or notifications turned off) so the
+ * caller can forget them.
+ */
+export async function sendPush(
+  tokens: string[] | undefined,
+  msg: { title: string; body: string },
+  caseId: string,
+  patientId: string,
+): Promise<string[]> {
   const to = (tokens ?? []).filter((t) => t.startsWith("ExponentPushToken[") || t.startsWith("ExpoPushToken["));
-  if (to.length === 0) return;
+  if (to.length === 0) return [];
   try {
     const res = await fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(to.map((t) => ({ to: t, title: msg.title, body: msg.body, sound: "default", data: { caseId } }))),
+      body: JSON.stringify(
+        to.map((t) => ({
+          to: t,
+          title: msg.title,
+          body: msg.body,
+          sound: "default",
+          badge: 1,
+          priority: "high", // wake the phone now, not batched for later
+          ttl: 60 * 60 * 24 * 3, // keep trying for 3 days if the phone is off
+          data: { caseId, patientId },
+        })),
+      ),
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) console.error("push: Expo push service returned", res.status);
+    if (!res.ok) {
+      console.error("push: Expo push service returned", res.status);
+      return [];
+    }
+    const out = (await res.json()) as { data?: { status: string; message?: string; details?: { error?: string } }[] };
+    const dead: string[] = [];
+    (out.data ?? []).forEach((ticket, i) => {
+      if (ticket.status === "error") {
+        console.error("push: not sent to", to[i], ticket.details?.error ?? "", ticket.message ?? "");
+        if (ticket.details?.error === "DeviceNotRegistered") dead.push(to[i]);
+      }
+    });
+    return dead;
   } catch (err) {
     console.error("push: could not reach the Expo push service", err);
+    return [];
   }
 }
