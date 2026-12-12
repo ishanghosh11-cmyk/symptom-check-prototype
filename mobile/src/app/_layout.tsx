@@ -26,6 +26,8 @@ export default function RootLayout() {
         <Stack.Screen name="visit/review" options={{ title: "New visit" }} />
         <Stack.Screen name="stop" options={{ title: "", headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="case/[id]" options={{ title: "Visit" }} />
+        <Stack.Screen name="prescriptions" options={{ title: "Prescriptions" }} />
+        <Stack.Screen name="pharmacy/[caseId]" options={{ title: "Pharmacy" }} />
         <Stack.Screen name="history" options={{ title: "Health history" }} />
         <Stack.Screen name="privacy" options={{ title: "Privacy" }} />
       </Stack>

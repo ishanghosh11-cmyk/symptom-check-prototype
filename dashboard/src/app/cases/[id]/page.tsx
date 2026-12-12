@@ -207,6 +207,8 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
               patient={p}
               noKnownAllergies={Boolean(p.noKnownAllergies)}
               historyMissing={missing}
+              pharmacy={c.pharmacy}
+              rxSignoff={c.rxSignoff}
               defaults={{
                 assessment: d?.differential[0]?.condition ?? "",
                 plan: d?.suggestedPlan ?? "",

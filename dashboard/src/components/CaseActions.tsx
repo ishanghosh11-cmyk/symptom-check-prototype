@@ -3,7 +3,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { allergyFamilies, prescriptionConflicts } from "@/lib/allergies";
 import { safetyWarnings } from "@/lib/interactions";
-import type { Case, DoctorResult, PatientProfile } from "@/lib/types";
+import type { Case, DoctorResult, PatientProfile, PharmacyChoice } from "@/lib/types";
+import { PharmacyStatus } from "./PharmacyStatus";
 
 // Prototype: acts as the launch ER doctor. Real app: the signed-in doctor.
 const DOCTOR_ID = "doc-er";
@@ -20,6 +21,8 @@ interface Props {
   historyMissing: string[];
   defaults: { assessment: string; plan: string; patientMessage: string };
   result?: DoctorResult;
+  pharmacy?: PharmacyChoice;
+  rxSignoff?: Case["rxSignoff"];
   pendingQuestion?: string;
   referralReason?: string;
 }
@@ -78,9 +81,24 @@ export function CaseActions(props: Props) {
               <strong>Plan:</strong> {props.result.plan}
             </p>
             {props.result.prescription && (
-              <p>
-                <strong>Prescription:</strong> {props.result.prescription}
-              </p>
+              <>
+                <p>
+                  <strong>Prescription:</strong> {props.result.prescription}
+                </p>
+                <p>
+                  <strong>Pharmacy:</strong> <PharmacyStatus pharmacy={props.pharmacy} />
+                </p>
+                <p>
+                  <strong>Your approval:</strong>{" "}
+                  {props.rxSignoff ? (
+                    `approved ${new Date(props.rxSignoff.at).toLocaleString()}`
+                  ) : (
+                    <>
+                      <span className="badge warn">Waiting for your end-of-day approval</span> <a href="/prescriptions">Review prescriptions</a>
+                    </>
+                  )}
+                </p>
+              </>
             )}
             <p>
               <strong>Message to patient:</strong> {props.result.patientMessage}

@@ -39,6 +39,43 @@ export interface HealthHistory {
   missing: string[];
 }
 
+export interface Pharmacy {
+  id: string;
+  name: string;
+  kind: "pickup" | "mail";
+  address: string;
+  phone: string;
+  hours: string;
+}
+
+export interface PharmacyChoice {
+  pharmacyId: string;
+  name: string;
+  kind: "pickup" | "mail";
+  address: string;
+  phone: string;
+  chosenAt: string;
+  how: "patient_chose" | "usual_pharmacy";
+}
+
+export interface Prescription {
+  caseId: string;
+  chiefComplaint: string;
+  prescription: string;
+  doctorName: string;
+  signedAt: string;
+  pharmacy: PharmacyChoice | null;
+  signedOffAt: string | null;
+  // needs_pharmacy: pick one. awaiting_signoff: your doctor approves prescriptions at the end of the day. sent: done.
+  status: "needs_pharmacy" | "awaiting_signoff" | "sent";
+}
+
+export interface PrescriptionList {
+  prescriptions: Prescription[];
+  pharmacies: Pharmacy[];
+  usualPharmacyId: string | null;
+}
+
 export interface PatientCase {
   id: string;
   chiefComplaint: string;
@@ -53,6 +90,8 @@ export interface PatientCase {
   followUps?: { from: "patient" | "doctor"; text: string; at: string; doctorName?: string; urgent?: boolean }[];
   escalation?: { to: "neuro" | "red_flag" | "watch" | "routine"; at: string };
   patientClosedAt?: string;
+  pharmacy?: PharmacyChoice;
+  rxSignoff?: { at: string };
   result?: {
     doctorName: string;
     assessment: string;
@@ -107,6 +146,9 @@ export const api = {
   followUp: (id: string, text: string) =>
     request<PatientCase>(`/api/cases/${id}/followup`, { method: "POST", body: JSON.stringify({ text }) }),
   close: (id: string) => request<PatientCase>(`/api/cases/${id}/close`, { method: "POST" }),
+  prescriptions: (patientId: string) => request<PrescriptionList>(`/api/patients/${patientId}/prescriptions`),
+  choosePharmacy: (caseId: string, pharmacyId: string, makeUsual: boolean) =>
+    request<Prescription>(`/api/cases/${caseId}/pharmacy`, { method: "POST", body: JSON.stringify({ pharmacyId, makeUsual }) }),
   answer: (id: string, answer: string) =>
     request<PatientCase>(`/api/cases/${id}/answer`, { method: "POST", body: JSON.stringify({ answer }) }),
 };

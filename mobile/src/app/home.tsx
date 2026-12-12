@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { api, type PatientCase } from "../lib/api";
+import { api, type PatientCase, type Prescription } from "../lib/api";
 import { statusShort, statusTone } from "../lib/status";
 import { Avatar, Banner, Button, Card, Divider, Grid, H1, P, Pill, PressableCard, Row, SectionTitle, Screen, colors, initials, useLayout } from "../lib/ui";
 import { useVisit } from "../lib/visit";
@@ -12,6 +12,7 @@ export default function Home() {
   const { patient, resetDraft } = useVisit();
   const { wide } = useLayout();
   const [cases, setCases] = useState<PatientCase[] | null>(null);
+  const [rxs, setRxs] = useState<Prescription[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(
@@ -24,6 +25,10 @@ export default function Home() {
           setError(null);
         })
         .catch((e: Error) => setError(e.message));
+      api
+        .prescriptions(patient.id)
+        .then((d) => setRxs(d.prescriptions))
+        .catch(() => setRxs(null));
     }, [patient]),
   );
 
@@ -38,6 +43,7 @@ export default function Home() {
   };
   const active = (cases ?? []).filter(ACTIVE);
   const past = (cases ?? []).filter((c) => !ACTIVE(c));
+  const needPharmacy = (rxs ?? []).filter((r) => r.status === "needs_pharmacy").length;
 
   const visitCard = (c: PatientCase) => (
     <PressableCard key={c.id} onPress={() => router.push(`/case/${c.id}`)}>
@@ -105,8 +111,31 @@ export default function Home() {
       )}
       {active.length > 0 && <Grid columns={2}>{active.map(visitCard)}</Grid>}
 
+      {needPharmacy > 0 && (
+        <PressableCard onPress={() => router.push("/prescriptions")} style={{ borderWidth: 2, borderColor: colors.amber }}>
+          <Pill label="Action needed" tone="warn" />
+          <Text style={{ fontSize: 17, fontWeight: "700", color: colors.ink }}>
+            Choose a pharmacy for {needPharmacy === 1 ? "your prescription" : `${needPharmacy} prescriptions`}
+          </Text>
+          <P muted small>Your doctor can&apos;t send it until you pick where to get it.</P>
+        </PressableCard>
+      )}
+
       <SectionTitle>My health</SectionTitle>
       <Card>
+        <Row
+          leading={<Avatar text="℞" size={40} tone={needPharmacy ? "warn" : "info"} />}
+          title="My prescriptions"
+          subtitle={
+            !rxs || rxs.length === 0
+              ? "Medicines your doctor prescribes, and where to send them."
+              : needPharmacy
+                ? `${needPharmacy} waiting for you to choose a pharmacy.`
+                : `${rxs.length} ${rxs.length === 1 ? "prescription" : "prescriptions"}. Tap to see where each one goes.`
+          }
+          onPress={() => router.push("/prescriptions")}
+        />
+        <Divider />
         <Row
           leading={<Avatar text={patient.historyComplete ? "✓" : "!"} size={40} tone={patient.historyComplete ? "ok" : "warn"} />}
           title={patient.historyComplete ? "Health history" : "Add your health history"}
