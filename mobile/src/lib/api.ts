@@ -39,6 +39,62 @@ export interface HealthHistory {
   missing: string[];
 }
 
+export interface Pharmacy {
+  id: string;
+  name: string;
+  kind: "pickup" | "mail";
+  address: string;
+  phone: string;
+  hours: string;
+}
+
+export interface PharmacyChoice {
+  pharmacyId: string;
+  name: string;
+  kind: "pickup" | "mail";
+  address: string;
+  phone: string;
+  chosenAt: string;
+  how: "patient_chose" | "usual_pharmacy";
+}
+
+export interface Prescription {
+  caseId: string;
+  chiefComplaint: string;
+  prescription: string;
+  doctorName: string;
+  signedAt: string;
+  pharmacy: PharmacyChoice | null;
+  signedOffAt: string | null;
+  // needs_pharmacy: pick one. awaiting_signoff: your doctor approves prescriptions at the end of the day. sent: done.
+  status: "needs_pharmacy" | "awaiting_signoff" | "sent";
+}
+
+export interface PrescriptionList {
+  prescriptions: Prescription[];
+  pharmacies: Pharmacy[];
+  usualPharmacyId: string | null;
+}
+
+/** A photo or video the patient added to a visit. */
+export interface Attachment {
+  id: string;
+  kind: "photo" | "video";
+  mime: string;
+  size: number;
+  at: string;
+}
+
+/** A photo or video picked on the phone, not sent yet. */
+export interface PickedMedia {
+  uri: string;
+  kind: "photo" | "video";
+  mime: string;
+  name: string;
+  size?: number;
+  file?: Blob; // web only
+}
+
 export interface PatientCase {
   id: string;
   chiefComplaint: string;
@@ -47,12 +103,15 @@ export interface PatientCase {
   visitType: "text" | "video";
   fee: number;
   answers: { question: string; answer: string; askedBy: "intake" | "doctor" }[];
+  attachments?: Attachment[];
   pendingQuestion?: string;
   referralReason?: string;
   labs?: LabOrder[];
   followUps?: { from: "patient" | "doctor"; text: string; at: string; doctorName?: string; urgent?: boolean }[];
   escalation?: { to: "neuro" | "red_flag" | "watch" | "routine"; at: string };
   patientClosedAt?: string;
+  pharmacy?: PharmacyChoice;
+  rxSignoff?: { at: string };
   result?: {
     doctorName: string;
     assessment: string;
@@ -73,12 +132,51 @@ export class ApiError extends Error {
   }
 }
 
+// The signed-in patient's pass, sent with every request. The server only shows that patient's own records.
+let authToken: string | null = null;
+export function setAuthToken(token: string | null) {
+  authToken = token;
+}
+
+/** Address and sign-in header for showing one of the patient's own photos. */
+export function attachmentSource(caseId: string, attId: string) {
+  return {
+    uri: `${API_URL}/api/cases/${caseId}/attachments/${attId}`,
+    headers: authToken ? { authorization: `Bearer ${authToken}` } : undefined,
+  };
+}
+
+/** Sends one photo or video. Not JSON, so it skips request() below. */
+async function uploadAttachment(caseId: string, m: PickedMedia): Promise<Attachment> {
+  const form = new FormData();
+  if (m.file) form.append("file", m.file, m.name);
+  // React Native's way of sending a file from the phone: point at it, the phone streams it.
+  else form.append("file", { uri: m.uri, name: m.name, type: m.mime } as unknown as Blob);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/cases/${caseId}/attachments`, {
+      method: "POST",
+      headers: authToken ? { authorization: `Bearer ${authToken}` } : {},
+      body: form,
+    });
+  } catch {
+    throw new ApiError(`Couldn't send that ${m.kind}. Check your internet and try again.`);
+  }
+  const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+  if (!res.ok) throw new ApiError(body.error ?? `Upload failed (${res.status})`, body.code);
+  return body as Attachment;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
       ...init,
-      headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+      headers: {
+        "content-type": "application/json",
+        ...(authToken ? { authorization: `Bearer ${authToken}` } : {}),
+        ...(init?.headers ?? {}),
+      },
     });
   } catch {
     throw new ApiError(`Can't reach the server at ${API_URL}. Is the dashboard running, and is your phone on the same Wi-Fi?`);
@@ -89,7 +187,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  patients: () => request<TestPatient[]>("/api/patients"),
+  signIn: (code: string) =>
+    request<{ token: string; patient: TestPatient }>("/api/session", { method: "POST", body: JSON.stringify({ code }) }),
+  me: () => request<TestPatient>("/api/session"),
   casesFor: (patientId: string) => request<PatientCase[]>(`/api/patients/${patientId}/cases`),
   questions: (complaint: string, bodyArea?: string) =>
     request<{ questions: string[] }>("/api/intake/questions", {
@@ -107,6 +207,12 @@ export const api = {
   followUp: (id: string, text: string) =>
     request<PatientCase>(`/api/cases/${id}/followup`, { method: "POST", body: JSON.stringify({ text }) }),
   close: (id: string) => request<PatientCase>(`/api/cases/${id}/close`, { method: "POST" }),
+  prescriptions: (patientId: string) => request<PrescriptionList>(`/api/patients/${patientId}/prescriptions`),
+  choosePharmacy: (caseId: string, pharmacyId: string, makeUsual: boolean) =>
+    request<Prescription>(`/api/cases/${caseId}/pharmacy`, { method: "POST", body: JSON.stringify({ pharmacyId, makeUsual }) }),
+  upload: uploadAttachment,
+  removeAttachment: (caseId: string, attId: string) =>
+    request<{ ok: true }>(`/api/cases/${caseId}/attachments/${attId}`, { method: "DELETE" }),
   answer: (id: string, answer: string) =>
     request<PatientCase>(`/api/cases/${id}/answer`, { method: "POST", body: JSON.stringify({ answer }) }),
 };

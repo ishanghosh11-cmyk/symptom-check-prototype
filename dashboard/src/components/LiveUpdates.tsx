@@ -8,7 +8,7 @@ const POLL_MS = 4000;
 
 type Changes = {
   signature: string;
-  lastReply: { caseId: string; patientName: string; at: string; kind: "answer" | "followup" | "labs"; movedTo?: string; abnormal?: number } | null;
+  lastReply: { caseId: string; patientName: string; at: string; kind: "answer" | "followup" | "labs" | "media"; movedTo?: string; abnormal?: number } | null;
 };
 
 // Keeps every dashboard page up to date: when a patient answers or a new case arrives, the page
@@ -49,7 +49,9 @@ export function LiveUpdates() {
     <span className="badge live-notice">
       {notice.kind === "labs"
         ? `Lab results are in for ${notice.patientName}${notice.abnormal ? ` (${notice.abnormal} abnormal)` : ""}.`
-        : `${notice.patientName} ${notice.kind === "followup" ? "sent a follow-up question" : "answered your question"}.`}
+        : notice.kind === "media"
+          ? `${notice.patientName} added a photo or video.`
+          : `${notice.patientName} ${notice.kind === "followup" ? "sent a follow-up question" : "answered your question"}.`}
       {notice.movedTo && ` Moved up to ${notice.movedTo === "red_flag" ? "Urgent" : notice.movedTo === "neuro" ? "Neuro" : "Watch"}.`}{" "}
       <Link href={`/cases/${notice.caseId}`} onClick={() => setNotice(null)}>
         Open case

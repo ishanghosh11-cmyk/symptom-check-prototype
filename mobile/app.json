@@ -28,7 +28,15 @@
     },
     "plugins": [
       "expo-router",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Lets you add photos or videos of your symptoms (like a rash) for your doctor.",
+          "cameraPermission": "Lets you take a photo or video of your symptoms (like a rash) for your doctor.",
+          "microphonePermission": "Records sound when you take a video for your doctor."
+        }
+      ]
     ],
     "scheme": "symptomcheck",
     "owner": "ishanghosh"

@@ -1,9 +1,9 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { api, ApiError, type TestPatient } from "../lib/api";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { ApiError } from "../lib/api";
 import { askNotificationPermission } from "../lib/notify";
-import { Avatar, Banner, Card, Choice, Eyebrow, Grid, H1, P, PressableCard, SectionTitle, Screen, colors, initials, useLayout } from "../lib/ui";
+import { Avatar, Banner, Button, Card, Choice, Eyebrow, Field, Grid, H1, P, PressableCard, SectionTitle, Screen, colors, initials, useLayout } from "../lib/ui";
 import { useVisit } from "../lib/visit";
 
 const STEPS = [
@@ -13,17 +13,31 @@ const STEPS = [
 ];
 
 export default function Welcome() {
-  const { setPatient, consented: consent, setConsented: setConsent } = useVisit();
+  const { saved, signIn, switchTo, forget, consented: consent, setConsented: setConsent } = useVisit();
   const { wide } = useLayout();
-  const [patients, setPatients] = useState<TestPatient[] | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api
-      .patients()
-      .then(setPatients)
-      .catch((e: ApiError) => setError(e.message));
-  }, []);
+  const enter = (patientId: string) => {
+    void askNotificationPermission(patientId); // so we can tell them the moment the doctor replies
+    router.replace("/home");
+  };
+
+  const submit = async () => {
+    if (!consent) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const p = await signIn(code);
+      setCode("");
+      enter(p.id);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Screen>
@@ -50,7 +64,7 @@ export default function Welcome() {
       </Banner>
 
       {consent ? (
-        <Banner tone="ok">You agreed to the terms and Privacy Policy. Pick a test patient below.</Banner>
+        <Banner tone="ok">You agreed to the terms and Privacy Policy. Sign in below.</Banner>
       ) : (
         <Choice
           label="I understand a doctor reviews my visit, AI helps organize my answers, and this is not for emergencies. I have read the Privacy Policy."
@@ -62,34 +76,53 @@ export default function Welcome() {
         <Text style={{ color: colors.accent, fontWeight: "600", fontSize: 15 }}>Read the Privacy Policy ›</Text>
       </Pressable>
 
-      <SectionTitle>Choose a test patient</SectionTitle>
       <Banner tone="warn">Prototype: made-up patients only. Do not enter real health information.</Banner>
-      {error && <Banner tone="danger">{error}</Banner>}
-      {!patients && !error && <ActivityIndicator style={{ marginTop: 12 }} />}
-      {patients && (
-        <Grid columns={2}>
-          {patients.map((p) => (
-            <PressableCard
-              key={p.id}
-              style={{ flexDirection: "row", alignItems: "center", gap: 14, opacity: consent ? 1 : 0.45 }}
-              onPress={() => {
-                if (!consent) return;
-                setPatient(p);
-                void askNotificationPermission(p.id); // so we can tell them the moment the doctor replies
-                router.replace("/home");
-              }}
-            >
-              <Avatar text={initials(p.name)} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{p.name}</Text>
-                {p.testScenario && <P muted small>{p.testScenario}</P>}
-              </View>
-              <Text style={{ color: colors.faint, fontSize: 22 }}>›</Text>
-            </PressableCard>
-          ))}
-        </Grid>
+
+      {saved.length > 0 && (
+        <>
+          <SectionTitle>Signed in on this phone</SectionTitle>
+          <Grid columns={2}>
+            {saved.map(({ patient: p }) => (
+              <PressableCard
+                key={p.id}
+                style={{ flexDirection: "row", alignItems: "center", gap: 14, opacity: consent ? 1 : 0.45 }}
+                onPress={() => {
+                  if (!consent || !switchTo(p.id)) return;
+                  enter(p.id);
+                }}
+              >
+                <Avatar text={initials(p.name)} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{p.name}</Text>
+                  {p.testScenario && <P muted small>{p.testScenario}</P>}
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Sign ${p.name} out of this phone`} onPress={() => forget(p.id)} hitSlop={10}>
+                  <Text style={{ color: colors.muted, fontSize: 14 }}>Sign out</Text>
+                </Pressable>
+              </PressableCard>
+            ))}
+          </Grid>
+        </>
       )}
-      {patients && !consent && <P muted small>Tick the box above to continue.</P>}
+
+      <SectionTitle>{saved.length > 0 ? "Sign in as another patient" : "Sign in"}</SectionTitle>
+      <Card style={{ gap: 12 }}>
+        <Field
+          label="Your private patient code"
+          hint="Your doctor's office gives you this code. It looks like K7QX-3MPA."
+          value={code}
+          onChangeText={setCode}
+          placeholder="XXXX-XXXX"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="off"
+          returnKeyType="go"
+          onSubmitEditing={() => void submit()}
+        />
+        {error && <Banner tone="danger">{error}</Banner>}
+        <Button title="Sign in" busy={busy} disabled={!consent || code.replace(/[^a-z0-9]/gi, "").length < 8} onPress={() => void submit()} />
+      </Card>
+      {!consent && <P muted small>Tick the box above to continue.</P>}
     </Screen>
   );
 }

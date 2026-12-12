@@ -76,14 +76,15 @@ async function notify(caseId: string, patientId: string, msg: { title: string; b
 
 /** Watches the signed-in patient's visits and alerts them when the doctor acts. Mount once, in the root layout. */
 export function UpdateWatcher() {
-  const { patient, setPatient, setConsented } = useVisit();
+  const { patient, switchTo, setConsented } = useVisit();
   const seen = useRef<Map<string, { status: CaseStatus; replies: number; labs: number }> | null>(null);
   const [banner, setBanner] = useState<{ caseId: string; title: string } | null>(null);
   const insets = useSafeAreaInsets();
 
   // Tapping a phone notification opens that visit. This also covers the app being fully closed:
   // the tap launches the app, and we sign the test patient back in before opening the visit.
-  const lastTap = Notifications.useLastNotificationResponse();
+  // Not available in a web browser (it crashes the page there), and Platform never changes while the app runs.
+  const lastTap = Platform.OS === "web" ? null : Notifications.useLastNotificationResponse();
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (Platform.OS === "web" || !lastTap) return;
@@ -96,21 +97,19 @@ export function UpdateWatcher() {
     if (!caseId) return;
     void (async () => {
       if (patientId && patient?.id !== patientId) {
-        try {
-          const p = (await api.patients()).find((x) => x.id === patientId);
-          if (p) {
-            setConsented(true); // they agreed when they first picked this patient
-            setPatient(p);
-            router.replace("/home");
-          }
-        } catch {
-          // Server unreachable: still open the visit screen, which shows its own error.
+        // Only patients this phone signed in as. Anyone else's alert just opens the sign-in screen.
+        if (!switchTo(patientId)) {
+          router.replace("/");
+          Notifications.clearLastNotificationResponse();
+          return;
         }
+        setConsented(true); // they agreed when they first signed in as this patient
+        router.replace("/home");
       }
       router.push(`/case/${caseId}`);
       Notifications.clearLastNotificationResponse();
     })();
-  }, [lastTap, patient, setPatient, setConsented]);
+  }, [lastTap, patient, switchTo, setConsented]);
 
   useEffect(() => {
     seen.current = null;

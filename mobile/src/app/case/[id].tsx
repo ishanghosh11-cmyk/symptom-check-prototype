@@ -1,7 +1,9 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Linking, Text, View } from "react-native";
 import { api, type PatientCase } from "../../lib/api";
+import { AddMediaButtons, MAX_PER_VISIT, SavedGrid, pickMedia } from "../../lib/media";
+import { rxStatus } from "../../lib/rx";
 import { statusLabel, statusShort, statusTone } from "../../lib/status";
 import { Avatar, Banner, Button, Card, Divider, Field, H1, H2, P, Pill, Screen, colors, initials, s, useLayout } from "../../lib/ui";
 
@@ -11,13 +13,17 @@ const FLAG_TONE = { high: colors.redInk, low: colors.amberInk, abnormal: colors.
 
 // Shows a visit's status and, once a doctor signs it, the result. The AI draft is never shown here.
 export default function CaseScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, mediaFailed } = useLocalSearchParams<{ id: string; mediaFailed?: string }>();
   const { wide } = useLayout();
   const [c, setC] = useState<PatientCase | null>(null);
   const [answer, setAnswer] = useState("");
   const [followUp, setFollowUp] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [mediaError, setMediaError] = useState<string | null>(
+    mediaFailed ? `${mediaFailed === "1" ? "One photo or video" : `${mediaFailed} photos or videos`} didn't send. You can add them again below.` : null,
+  );
 
   const load = useCallback(() => {
     api
@@ -98,6 +104,25 @@ export default function CaseScreen() {
           <View style={{ backgroundColor: colors.accentSoft, borderRadius: 14, padding: 14, gap: 4 }}>
             <Text style={[s.label, { color: colors.accentInk }]}>Prescription</Text>
             <P>{c.result.prescription}</P>
+            {(() => {
+              const st = rxStatus({ status: !c.pharmacy ? "needs_pharmacy" : !c.rxSignoff ? "awaiting_signoff" : "sent", pharmacy: c.pharmacy ?? null });
+              return (
+                <View style={{ gap: 8, marginTop: 6 }}>
+                  <Pill label={st.label} tone={st.tone} />
+                  {c.pharmacy && (
+                    <P small>
+                      {c.pharmacy.name} · {c.pharmacy.address}
+                    </P>
+                  )}
+                  <P muted small>{st.detail}</P>
+                  <Button
+                    kind={c.pharmacy ? "secondary" : "primary"}
+                    title={c.pharmacy ? "Change pharmacy" : "Choose a pharmacy"}
+                    onPress={() => router.push(`/pharmacy/${c.id}`)}
+                  />
+                </View>
+              );
+            })()}
           </View>
         )}
       </Card>,
@@ -147,6 +172,54 @@ export default function CaseScreen() {
         )}
       </Card>,
     );
+
+  // ---- Photos and videos: the patient can add more until they close the visit.
+  const attachments = c.attachments ?? [];
+  const room = MAX_PER_VISIT - attachments.length;
+  const canRemove = c.status === "submitted" || c.status === "needs_info";
+  const addMedia = async (from: "camera" | "library") => {
+    const out = await pickMedia(from, room);
+    setMediaError(out.error ?? null);
+    let failed = 0;
+    for (let i = 0; i < out.picked.length; i++) {
+      setUploading(`Sending ${i + 1} of ${out.picked.length}…`);
+      try {
+        await api.upload(c.id, out.picked[i]);
+      } catch (e) {
+        failed++;
+        setMediaError((e as Error).message);
+      }
+    }
+    setUploading(null);
+    if (out.picked.length) load();
+    if (failed > 1) setMediaError(`${failed} didn't send. Check your internet and try again.`);
+  };
+  const removeMedia = async (attId: string) => {
+    try {
+      await api.removeAttachment(c.id, attId);
+      load();
+    } catch (e) {
+      setMediaError((e as Error).message);
+    }
+  };
+  const mediaCard =
+    attachments.length > 0 || !c.patientClosedAt ? (
+      <Card key="media">
+        <H2>Photos and videos</H2>
+        <P muted small>
+          {c.patientClosedAt
+            ? "Sent with this visit."
+            : attachments.length === 0
+              ? "Add a photo or short video if it helps your doctor see what's going on. Only you and your doctor can see them."
+              : "Only you and your doctor can see these."}
+        </P>
+        <SavedGrid caseId={c.id} items={attachments} onRemove={canRemove && !c.patientClosedAt ? removeMedia : undefined} />
+        {uploading && <P muted small>{uploading}</P>}
+        {mediaError && <Banner tone="danger">{mediaError}</Banner>}
+        {!c.patientClosedAt && <AddMediaButtons onPick={addMedia} room={room} busy={!!uploading} />}
+      </Card>
+    ) : null;
+  if (mediaCard) main.push(mediaCard);
 
   // ---- Side column: lab work.
   const side = labs.map((l) => (

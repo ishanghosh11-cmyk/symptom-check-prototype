@@ -36,7 +36,9 @@ export interface PatientProfile {
   pcpShareConsent: boolean; // consent to send their primary care doctor a report
   freeVisitsUsed: number;
   pushTokens?: string[]; // Expo push tokens for this patient's phones
+  preferredPharmacyId?: string; // the patient's usual pharmacy; new prescriptions go here unless they pick another
   testScenario?: string; // prototype only: which queue category this test patient demonstrates
+  accessCode?: string; // private sign-in code for the phone app; making a new one signs the old phones out
 }
 
 export interface Doctor {
@@ -124,6 +126,27 @@ export interface FollowUp {
   doctorName?: string;
 }
 
+export interface Pharmacy {
+  id: string;
+  name: string;
+  kind: "pickup" | "mail";
+  address: string; // street and city, or how mail order delivers
+  phone: string;
+  hours: string;
+}
+
+/** Where the patient asked for one prescription to be sent. */
+export interface PharmacyChoice {
+  pharmacyId: string;
+  name: string;
+  kind: Pharmacy["kind"];
+  address: string;
+  phone: string;
+  chosenAt: string;
+  how: "patient_chose" | "usual_pharmacy"; // picked for this prescription, or sent to their saved usual pharmacy
+  previous?: string; // name of the pharmacy it was moved from, if the patient changed it
+}
+
 export interface DoctorResult {
   doctorId: string;
   doctorName: string;
@@ -134,6 +157,15 @@ export interface DoctorResult {
   patientMessage: string;
   signedAt: string;
   pcpReportDue?: string; // Texas: report to the primary care doctor within 72 hours, with consent
+}
+
+/** A photo or video the patient added to a visit (e.g. a rash). The file itself lives in DATA_DIR/uploads. */
+export interface Attachment {
+  id: string;
+  kind: "photo" | "video";
+  mime: string; // worked out from the file's own bytes, not from what the phone said
+  size: number; // bytes
+  at: string;
 }
 
 export interface Case {
@@ -147,12 +179,17 @@ export interface Case {
   visitType: "text" | "video";
   fee: number; // 0 for the first 5 visits, then $15
   answers: Answer[];
+  attachments?: Attachment[]; // photos and videos from the patient
   aiDraft?: AiDraft;
   pendingQuestion?: string;
   returnedToTopAt?: string; // set when the patient answers a doctor's question
   referralReason?: string;
   videoStartedAt?: string; // neurological cases need a live video visit before a result is sent
   result?: DoctorResult;
+  pharmacy?: PharmacyChoice; // where this visit's prescription goes (only when result.prescription is set)
+  // The doctor's end-of-day sign-off on this visit's prescription. It goes to the pharmacy only after this.
+  // urgent: the doctor sent it right away when signing the result instead of waiting for the end-of-day batch.
+  rxSignoff?: { doctorName: string; at: string; urgent?: boolean };
   labs?: LabOrder[];
   // After a result, the visit stays open for follow-up questions until the patient closes it.
   followUps?: FollowUp[];
@@ -171,4 +208,5 @@ export interface Db {
   patients: PatientProfile[];
   doctors: Doctor[];
   cases: Case[];
+  authSecret?: string; // random key that signs patient sign-ins; made on first start, never sent anywhere
 }

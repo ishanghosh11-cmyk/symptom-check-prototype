@@ -1,8 +1,11 @@
 // Push notifications through the Expo push service. Each phone registers a token when the patient
 // signs in. Messages never contain health details, only "you have an update", because lock screens
 // are visible to anyone nearby. Real launch: sign a BAA-compatible setup or keep messages generic like this.
-/** Prototype only: every test patient's notifications go to the tester's phone, labeled with the patient's name. */
-export const TEST_PHONE_GETS_ALL = process.env.TEST_PHONE_GETS_ALL !== "false";
+/**
+ * Prototype only: set TEST_PHONE_GETS_ALL=true to send every test patient's notifications to any tester's phone,
+ * labeled with the patient's name. Off by default, so a phone only hears about patients it signed in as.
+ */
+export const TEST_PHONE_GETS_ALL = process.env.TEST_PHONE_GETS_ALL === "true";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
@@ -11,7 +14,8 @@ export const PUSH_MESSAGES = {
   video: { title: "Your doctor is ready for a video visit", body: "Tap to join now." },
   order_labs: { title: "Your doctor ordered lab work", body: "Tap to see what to do next and find a Quest location near you." },
   approve: { title: "Your doctor's answer is ready", body: "Tap to read it." },
-  approve_rx: { title: "Your doctor sent a prescription", body: "Tap to see your doctor's answer and pharmacy details." },
+  approve_rx: { title: "Your doctor sent a prescription", body: "Tap to see it and check which pharmacy it goes to." },
+  rx_sent: { title: "Your prescription was sent to your pharmacy", body: "Tap to see where to pick it up." },
   refer: { title: "Please get seen in person", body: "Tap for details." },
   reply_followup: { title: "New message from your doctor", body: "Your doctor replied to your question. Tap to read it." },
   lab_results: { title: "Your lab results are in", body: "Your doctor is reviewing them. Tap to see your visit." },

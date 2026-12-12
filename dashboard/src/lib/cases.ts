@@ -16,6 +16,7 @@ import { newId, readDb, updateDb } from "./store";
 import { prescriptionConflicts } from "./allergies";
 import { LAB_NAME } from "./labs";
 import { PUSH_MESSAGES, sendPush } from "./push";
+import { choiceFor, pharmacyById } from "./pharmacies";
 import { SEXES, type Answer, type Case, type LabResult, type Sex, type Urgency } from "./types";
 
 export class CaseError extends Error {
@@ -173,6 +174,63 @@ export async function patientCloses(caseId: string): Promise<Case> {
   });
 }
 
+/** Patient picks where one prescription is sent. Optionally saves it as their usual pharmacy for next time. */
+export async function patientChoosesPharmacy(caseId: string, pharmacyId: string, makeUsual: boolean): Promise<Case> {
+  return updateDb((db) => {
+    const c = db.cases.find((x) => x.id === caseId);
+    if (!c) throw new CaseError("Case not found", 404, "not_found");
+    if (c.status !== "approved" || !c.result?.prescription) {
+      throw new CaseError("This visit has no prescription.", 409, "no_prescription");
+    }
+    const pharmacy = pharmacyById(pharmacyId);
+    if (!pharmacy) throw new CaseError("Unknown pharmacy", 400, "unknown_pharmacy");
+    const now = new Date().toISOString();
+    if (c.pharmacy?.pharmacyId !== pharmacy.id) {
+      c.pharmacy = choiceFor(pharmacy, "patient_chose", now, c.pharmacy?.name);
+    }
+    if (makeUsual) {
+      const patient = db.patients.find((p) => p.id === c.patientId);
+      if (patient) patient.preferredPharmacyId = pharmacy.id;
+    }
+    c.updatedAt = now;
+    return c;
+  });
+}
+
+/**
+ * End-of-day sign-off: the doctor approves the prescriptions they wrote. Each one goes to the patient's
+ * pharmacy once it is signed off and the patient has chosen a pharmacy (in either order).
+ */
+export async function signOffPrescriptions(caseIds: string[], doctorId: string): Promise<{ signed: number }> {
+  const notify: { tokens?: string[]; caseId: string; patientId: string; name: string }[] = [];
+  const signed = await updateDb((db) => {
+    const doctor = db.doctors.find((d) => d.id === doctorId);
+    if (!doctor) throw new CaseError("Unknown doctor", 404, "unknown_doctor");
+    const now = new Date().toISOString();
+    let n = 0;
+    for (const id of caseIds) {
+      const c = db.cases.find((x) => x.id === id);
+      if (!c?.result?.prescription || c.rxSignoff || c.result.doctorId !== doctor.id) continue;
+      c.rxSignoff = { doctorName: doctor.name, at: now };
+      c.updatedAt = now;
+      n += 1;
+      const patient = db.patients.find((p) => p.id === c.patientId);
+      if (c.pharmacy && patient) notify.push({ tokens: patient.pushTokens, caseId: c.id, patientId: patient.id, name: patient.name });
+    }
+    return n;
+  });
+  for (const x of notify) {
+    const sent = await sendPush(x.tokens, PUSH_MESSAGES.rx_sent, x.caseId, x.patientId, x.name);
+    await updateDb((db) => {
+      const c = db.cases.find((y) => y.id === x.caseId);
+      if (c) c.lastNotice = { title: PUSH_MESSAGES.rx_sent.title, at: new Date().toISOString(), result: sent.result, phones: sent.phones };
+      const p = db.patients.find((y) => y.id === x.patientId);
+      if (p && sent.dead.length) p.pushTokens = p.pushTokens?.filter((t) => !sent.dead.includes(t));
+    });
+  }
+  return { signed };
+}
+
 export type DoctorAction =
   | { kind: "open" }
   | {
@@ -183,6 +241,7 @@ export type DoctorAction =
       patientMessage: string;
       edited: boolean;
       allergyAcknowledged?: boolean; // doctor saw the allergy warning and prescribes anyway
+      sendRxNow?: boolean; // urgent: skip the end-of-day approval and send the prescription right away
     }
   | { kind: "ask"; question: string }
   | { kind: "refer"; reason: string }
@@ -370,6 +429,10 @@ function doctorActInDb(
           pcpReportDue:
             patient.pcpShareConsent && patient.pcpName ? new Date(Date.now() + 72 * 3600_000).toISOString() : undefined,
         };
+        // A prescription goes to the patient's usual pharmacy if they saved one; otherwise they choose in the app.
+        const usual = action.prescription ? pharmacyById(patient.preferredPharmacyId) : undefined;
+        c.pharmacy = usual ? choiceFor(usual, "usual_pharmacy", now) : undefined;
+        c.rxSignoff = action.prescription && action.sendRxNow ? { doctorName: doctor.name, at: now, urgent: true } : undefined;
         break;
       }
     }
