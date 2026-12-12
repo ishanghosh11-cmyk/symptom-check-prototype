@@ -4,16 +4,17 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  // The patient app can also run in a browser (iPad or desktop), on a different port, so the API
-  // has to allow cross-origin calls. Prototype only: lock this down to the real app's address later.
+  // Which websites may call the API from a browser is decided in src/proxy.ts (ALLOWED_ORIGINS).
   async headers() {
     return [
       {
-        source: "/api/:path*",
+        source: "/:path*",
         headers: [
-          { key: "Access-Control-Allow-Origin", value: "*" },
-          { key: "Access-Control-Allow-Methods", value: "GET,POST,OPTIONS" },
-          { key: "Access-Control-Allow-Headers", value: "content-type" },
+          // Browsers must always use HTTPS for this site, and must not put it inside other websites' pages.
+          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
     ];

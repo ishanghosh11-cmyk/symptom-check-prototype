@@ -1,7 +1,8 @@
 import { CaseError } from "@/lib/cases";
 import { errorResponse } from "@/lib/http";
 import { missingHistory } from "@/lib/rules";
-import { readDb, updateDb } from "@/lib/store";
+import { requirePatient } from "@/lib/patientAuth";
+import { updateDb } from "@/lib/store";
 import type { PatientProfile } from "@/lib/types";
 
 // The patient's own health history. Prescribing stays locked until it is complete.
@@ -22,11 +23,14 @@ function view(p: PatientProfile) {
   };
 }
 
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const p = (await readDb()).patients.find((x) => x.id === id);
-  if (!p) return Response.json({ error: "Unknown patient" }, { status: 404 });
-  return Response.json(view(p));
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params;
+    const { patient } = await requirePatient(req, id);
+    return Response.json(view(patient), { headers: { "cache-control": "no-store" } });
+  } catch (err) {
+    return errorResponse(err);
+  }
 }
 
 const list = (v: unknown) =>
@@ -36,6 +40,7 @@ const text = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 2000) : 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
+    await requirePatient(req, id);
     const body = (await req.json()) as Partial<Record<Field, unknown>>;
     const saved = await updateDb((db) => {
       const p = db.patients.find((x) => x.id === id);

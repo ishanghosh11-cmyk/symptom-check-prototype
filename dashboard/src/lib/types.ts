@@ -38,6 +38,7 @@ export interface PatientProfile {
   pushTokens?: string[]; // Expo push tokens for this patient's phones
   preferredPharmacyId?: string; // the patient's usual pharmacy; new prescriptions go here unless they pick another
   testScenario?: string; // prototype only: which queue category this test patient demonstrates
+  accessCode?: string; // private sign-in code for the phone app; making a new one signs the old phones out
 }
 
 export interface Doctor {
@@ -197,4 +198,5 @@ export interface Db {
   patients: PatientProfile[];
   doctors: Doctor[];
   cases: Case[];
+  authSecret?: string; // random key that signs patient sign-ins; made on first start, never sent anywhere
 }

@@ -1,8 +1,11 @@
 // Push notifications through the Expo push service. Each phone registers a token when the patient
 // signs in. Messages never contain health details, only "you have an update", because lock screens
 // are visible to anyone nearby. Real launch: sign a BAA-compatible setup or keep messages generic like this.
-/** Prototype only: every test patient's notifications go to the tester's phone, labeled with the patient's name. */
-export const TEST_PHONE_GETS_ALL = process.env.TEST_PHONE_GETS_ALL !== "false";
+/**
+ * Prototype only: set TEST_PHONE_GETS_ALL=true to send every test patient's notifications to any tester's phone,
+ * labeled with the patient's name. Off by default, so a phone only hears about patients it signed in as.
+ */
+export const TEST_PHONE_GETS_ALL = process.env.TEST_PHONE_GETS_ALL === "true";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
