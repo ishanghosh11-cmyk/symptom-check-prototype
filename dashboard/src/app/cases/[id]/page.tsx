@@ -8,6 +8,7 @@ import { LabWork } from "@/components/LabWork";
 import { FollowUps } from "@/components/FollowUps";
 import { PriorityControl } from "@/components/PriorityControl";
 import { PreviousVisits } from "@/components/PreviousVisits";
+import { Tabs, type Tab } from "@/components/Tabs";
 import { ageOf, historyCompleteForPrescribing, missingHistory } from "@/lib/rules";
 import { ensureDraft, followUpOpen } from "@/lib/cases";
 import { prescriptionConflicts } from "@/lib/allergies";
@@ -48,6 +49,86 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
     .filter((x) => x.patientId === p.id && x.id !== c.id && x.createdAt < c.createdAt)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+  // The middle of the page is a few short tabs instead of one long scroll, so the decision stays near the top.
+  const abnormalCount = (c.labs ?? []).flatMap((l) => (l.results ?? []).filter((r) => r.flag !== "normal")).length;
+  const tabs: Tab[] = [
+    {
+      id: "visit",
+      label: "Visit",
+      content: (
+        <>
+          <p className="quote">&ldquo;{c.chiefComplaint}&rdquo;</p>
+          <div className="qa-grid">
+            {c.answers.map((a, i) => (
+              <div key={i} className={`qa-item ${a.askedBy === "doctor" ? "doctor" : ""}`}>
+                <div className="q">
+                  {a.askedBy === "doctor" ? "You asked: " : ""}
+                  {a.question}
+                </div>
+                <div className="a">{a.answer}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      ),
+    },
+  ];
+  if ((c.attachments?.length ?? 0) > 0)
+    tabs.push({
+      id: "media",
+      label: "Photos",
+      count: c.attachments!.length,
+      content: (
+        <div className="media-grid">
+          {c.attachments!.map((m) => {
+            const src = `/api/doctor/cases/${c.id}/attachments/${m.id}`;
+            const when = new Date(m.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+            return (
+              <figure key={m.id} className="media-item">
+                {m.kind === "video" ? (
+                  <video src={src} controls preload="metadata" playsInline />
+                ) : (
+                  <a href={src} target="_blank" rel="noreferrer" title="Open full size">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- private file behind the doctor password */}
+                    <img src={src} alt={`Photo from ${p.name}, ${when}`} />
+                  </a>
+                )}
+                <figcaption className="muted">
+                  {m.kind === "video" ? "Video" : "Photo"} · {when}
+                  {m.mime === "image/heic" && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      <a href={src} download>
+                        Download
+                      </a>{" "}
+                      (HEIC opens in Safari or Preview)
+                    </>
+                  )}
+                </figcaption>
+              </figure>
+            );
+          })}
+        </div>
+      ),
+    });
+  tabs.push({
+    id: "labs",
+    label: "Labs",
+    count: abnormalCount || (c.labs?.length ?? 0),
+    alert: abnormalCount > 0,
+    content: <LabWork caseId={c.id} status={c.status} labs={c.labs ?? []} />,
+  });
+  if (earlier.length > 0)
+    tabs.push({ id: "history", label: "Previous visits", count: earlier.length, content: <PreviousVisits visits={earlier} /> });
+  if (c.status === "approved" || c.status === "referred")
+    tabs.push({
+      id: "followups",
+      label: "Follow-ups",
+      count: c.followUps?.length ?? 0,
+      content: <FollowUps caseId={c.id} followUps={c.followUps ?? []} open={followUpOpen(c)} closedAt={c.patientClosedAt} />,
+    });
+
   // Abnormal labs are shown as compact chips; the rest of the AI's notes as a list.
   const abnormal = (c.labs ?? []).flatMap((l) => (l.results ?? []).filter((r) => r.flag !== "normal"));
   const notes = (d?.redFlags ?? []).filter((r) => !/^Lab (high|low|abnormal):/.test(r));
@@ -68,6 +149,14 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
             </div>
             <div className="chips">
               <UrgencyBadge c={c} /> <StatusBadge c={c} />
+              <span className={`badge ${p.allergies.length ? "red" : p.noKnownAllergies ? "ok" : "warn"}`}>
+                {p.allergies.length
+                  ? `Allergic: ${p.allergies.join(", ")}`
+                  : p.noKnownAllergies
+                    ? "No known allergies"
+                    : "Allergies not answered"}
+              </span>
+              {historyOk ? null : <span className="badge warn">History missing {missing.length}: can&apos;t prescribe</span>}
               <span className="badge">{SPECIALTY_LABEL[c.specialty]}</span>
               <span className="badge">{c.fee === 0 ? "Free visit" : `$${c.fee} visit`}</span>
               {c.visitType === "video" && <span className="badge neuro">Video visit</span>}
@@ -92,26 +181,6 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
             {c.status !== "referred" && !c.patientClosedAt && <PriorityControl caseId={c.id} current={c.urgency} />}
           </div>
         </div>
-        <div className="facts">
-          <div className={`fact ${p.allergies.length ? "alert-fact" : ""}`}>
-            <div className="k">Allergies</div>
-            <div className="v">{p.allergies.join(", ") || (p.noKnownAllergies ? "None known" : "Not answered")}</div>
-          </div>
-          <div className="fact">
-            <div className="k">Current medicines</div>
-            <div className="v">{p.medications.length ? `${p.medications.length}: ${p.medications.map((m) => m.split(" ")[0]).join(", ")}` : "None"}</div>
-          </div>
-          <div className="fact">
-            <div className="k">Conditions</div>
-            <div className="v">{p.conditions.join(", ") || "None"}</div>
-          </div>
-          <div className="fact">
-            <div className="k">Prescribing</div>
-            <div className="v">
-              {historyOk ? <span className="badge ok dot">History complete</span> : <span className="badge warn dot">Missing {missing.length}</span>}
-            </div>
-          </div>
-        </div>
       </section>
 
       {c.priorityChange && (
@@ -128,8 +197,7 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
       )}
       {c.urgency === "neuro" && (
         <div className="alert neuro">
-          Neurological symptoms: start a video visit now or refer to in-person care. A text-only result can&apos;t be sent for
-          this case.
+          Neurological symptoms: start a video visit now or refer to in-person care. A text-only result can&apos;t be sent for this case.
         </div>
       )}
 
@@ -144,7 +212,13 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
                 <Tags
                   items={p.allergies}
                   cls="allergy"
-                  empty={p.noKnownAllergies ? <span className="muted">No known drug allergies</span> : <span className="badge warn">Not answered</span>}
+                  empty={
+                    p.noKnownAllergies ? (
+                      <span className="muted">No known drug allergies</span>
+                    ) : (
+                      <span className="badge warn">Not answered</span>
+                    )
+                  }
                 />
               </dd>
               <dt>Medicines</dt>
@@ -164,82 +238,20 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
               <dt>Primary care doctor</dt>
               <dd>
                 {p.pcpName ?? <span className="muted">None</span>}
-                {p.pcpName && <div className="muted" style={{ fontSize: 13 }}>{p.pcpShareConsent ? "Consented to a report" : "No consent to share"}</div>}
+                {p.pcpName && (
+                  <div className="muted" style={{ fontSize: 13 }}>
+                    {p.pcpShareConsent ? "Consented to a report" : "No consent to share"}
+                  </div>
+                )}
               </dd>
             </dl>
           </section>
         </div>
 
-        {/* ---- Middle: what they said, labs, and the decision ---- */}
+        {/* ---- Middle: the visit in tabs, then the decision ---- */}
         <div className="col">
-          <section className="card">
-            <h3>In the patient&apos;s words</h3>
-            <p className="quote">&ldquo;{c.chiefComplaint}&rdquo;</p>
-            <div className="qa-grid">
-              {c.answers.map((a, i) => (
-                <div key={i} className={`qa-item ${a.askedBy === "doctor" ? "doctor" : ""}`}>
-                  <div className="q">
-                    {a.askedBy === "doctor" ? "You asked: " : ""}
-                    {a.question}
-                  </div>
-                  <div className="a">{a.answer}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {earlier.length > 0 && (
-            <section className="card">
-              <h3>
-                Repeat patient · {earlier.length} previous {earlier.length === 1 ? "visit" : "visits"}
-              </h3>
-              <PreviousVisits visits={earlier} />
-            </section>
-          )}
-
-          {(c.attachments?.length ?? 0) > 0 && (
-            <section className="card">
-              <h3>Photos and videos from the patient ({c.attachments!.length})</h3>
-              <div className="media-grid">
-                {c.attachments!.map((m) => {
-                  const src = `/api/doctor/cases/${c.id}/attachments/${m.id}`;
-                  const when = new Date(m.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-                  return (
-                    <figure key={m.id} className="media-item">
-                      {m.kind === "video" ? (
-                        <video src={src} controls preload="metadata" playsInline />
-                      ) : (
-                        <a href={src} target="_blank" rel="noreferrer" title="Open full size">
-                          {/* eslint-disable-next-line @next/next/no-img-element -- private file behind the doctor password */}
-                          <img src={src} alt={`Photo from ${p.name}, ${when}`} />
-                        </a>
-                      )}
-                      <figcaption className="muted">
-                        {m.kind === "video" ? "Video" : "Photo"} · {when}
-                        {m.mime === "image/heic" && (
-                          <>
-                            {" "}
-                            · <a href={src} download>Download</a> (HEIC opens in Safari or Preview)
-                          </>
-                        )}
-                      </figcaption>
-                    </figure>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {(c.status === "approved" || c.status === "referred") && (
-            <section className="card">
-              <h3>Follow-up questions</h3>
-              <FollowUps caseId={c.id} followUps={c.followUps ?? []} open={followUpOpen(c)} closedAt={c.patientClosedAt} />
-            </section>
-          )}
-
-          <section className="card">
-            <h3>Lab work</h3>
-            <LabWork caseId={c.id} status={c.status} labs={c.labs ?? []} />
+          <section className="card tab-card">
+            <Tabs tabs={tabs} initial={followUpOpen(c) && c.followUps?.at(-1)?.from === "patient" ? "followups" : "visit"} />
           </section>
 
           <section className="card" style={{ borderTop: "3px solid var(--accent)" }}>
