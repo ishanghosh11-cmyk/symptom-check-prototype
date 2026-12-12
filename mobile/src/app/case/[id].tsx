@@ -1,6 +1,6 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Linking, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Modal, Platform, Pressable, Text, View } from "react-native";
 import { api, type PatientCase, type PickedMedia } from "../../lib/api";
 import { AddMediaButtons, MAX_PER_VISIT, PickedGrid, SavedGrid, pickMedia } from "../../lib/media";
 import { rxStatus } from "../../lib/rx";
@@ -21,6 +21,7 @@ export default function CaseScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState(false); // the "End this visit?" pop-up
   const [pending, setPending] = useState<PickedMedia[]>([]); // picked, not sent until the patient taps Upload
   const [mediaError, setMediaError] = useState<string | null>(
     mediaFailed ? `${mediaFailed === "1" ? "One photo or video" : `${mediaFailed} photos or videos`} didn't send. You can add them again below.` : null,
@@ -162,13 +163,13 @@ export default function CaseScreen() {
           </View>
         ))}
         {c.patientClosedAt ? (
-          <P muted small>You closed this visit. For a new problem, start a new visit.</P>
+          <P muted small>You ended this visit. For a new problem, start a new visit. In an emergency, call 911.</P>
         ) : (
           <>
             {c.followUps?.at(-1)?.from === "patient" && <P muted small>Your doctor will reply here. We&apos;ll notify you.</P>}
             <Field multiline value={followUp} onChangeText={setFollowUp} placeholder="Type a question" style={{ minHeight: 70 }} />
             <Button title="Send question" busy={busy} disabled={!followUp.trim()} onPress={() => run(() => api.followUp(c.id, followUp.trim()), () => setFollowUp(""))} />
-            <Button kind="ghost" title="I'm all set, close this visit" onPress={() => run(() => api.close(c.id))} />
+            <Button kind="ghost" title="End visit" onPress={() => setConfirmEnd(true)} />
           </>
         )}
       </Card>,
@@ -272,8 +273,41 @@ export default function CaseScreen() {
     </Card>
   ));
 
+  // The patient can end the visit once the doctor has answered (top right, and at the bottom of the questions card).
+  const canEnd = done && !c.patientClosedAt;
+  const endVisit = () => run(() => api.close(c.id), () => setConfirmEnd(false));
+
   return (
     <Screen>
+      <Stack.Screen
+        options={{
+          headerRight: canEnd
+            ? () => (
+                <Pressable accessibilityRole="button" onPress={() => setConfirmEnd(true)} hitSlop={10} style={{ paddingRight: Platform.OS === "web" ? 16 : 0 }}>
+                  <Text style={{ color: colors.redInk, fontSize: 16, fontWeight: "600" }}>End visit</Text>
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
+      <Modal visible={confirmEnd} transparent animationType="fade" onRequestClose={() => setConfirmEnd(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.45)", justifyContent: "center", padding: 24 }}>
+          <Card style={{ gap: 12, maxWidth: 420, width: "100%", alignSelf: "center" }}>
+            <H2>End this visit?</H2>
+            <P>
+              Your visit is being ended. You won&apos;t be able to send more questions or photos on it. For a new problem, start a
+              new visit.
+            </P>
+            <Banner tone="danger" title="In an emergency, call 911">
+              If you have chest pain, trouble breathing, signs of a stroke, or feel much worse, call 911 or go to the nearest ER
+              now.
+            </Banner>
+            <Button kind="danger" title="End visit" busy={busy} onPress={endVisit} />
+            <Button kind="secondary" title="Call 911" onPress={() => Linking.openURL("tel:911")} />
+            <Button kind="ghost" title="Keep my visit open" onPress={() => setConfirmEnd(false)} />
+          </Card>
+        </View>
+      </Modal>
       <Card style={{ gap: 12 }}>
         <Pill label={statusShort(c)} tone={statusTone(c)} />
         <H1>{statusLabel(c)}</H1>
