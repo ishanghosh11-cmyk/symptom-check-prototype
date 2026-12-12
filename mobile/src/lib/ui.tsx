@@ -1,6 +1,8 @@
-import { cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import { cloneElement, isValidElement, useEffect, useRef, useState, type ComponentRef, type ReactElement, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -62,9 +64,36 @@ export function Screen({ children, footer, narrow }: { children: ReactNode; foot
   const insets = useSafeAreaInsets();
   const { gutter, maxWidth } = useLayout();
   const width = narrow ? Math.min(maxWidth, 640) : maxWidth;
+  const keyboard = useKeyboardHeight();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef(0);
+
+  // When the keyboard opens, scroll the box being typed in so it sits just above the keyboard.
+  useEffect(() => {
+    if (Platform.OS === "web" || keyboard === 0) return;
+    const t = setTimeout(() => {
+      const input = TextInput.State.currentlyFocusedInput();
+      const view = scroll.current;
+      if (!input || !view) return;
+      input.measureInWindow((_x, y, _w, h) => {
+        view.measureInWindow((_sx: number, sy: number, _sw: number, sh: number) => {
+          const visibleBottom = sy + sh - 16;
+          if (y + h > visibleBottom) view.scrollTo({ y: scrollY.current + (y + h - visibleBottom), animated: true });
+        });
+      });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [keyboard]);
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    // On iPhone the keyboard slides over the screen, so leave room for it at the bottom.
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingBottom: Platform.OS === "ios" ? keyboard : 0 }}>
       <ScrollView
+        ref={scroll}
+        onScroll={(e) => {
+          scrollY.current = e.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={32}
         style={{ flex: 1 }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: gutter, gap: 16, paddingBottom: 40, width: "100%", maxWidth: width, alignSelf: "center" }}
@@ -78,7 +107,7 @@ export function Screen({ children, footer, narrow }: { children: ReactNode; foot
             paddingHorizontal: gutter,
             paddingTop: 12,
             alignItems: "center",
-            paddingBottom: Math.max(insets.bottom, 16),
+            paddingBottom: keyboard > 0 ? 12 : Math.max(insets.bottom, 16),
             backgroundColor: "rgba(255,255,255,0.96)",
             borderTopWidth: StyleSheet.hairlineWidth,
             borderTopColor: colors.line,
@@ -89,6 +118,23 @@ export function Screen({ children, footer, narrow }: { children: ReactNode; foot
       )}
     </View>
   );
+}
+
+/** How tall the on-screen keyboard is right now (0 when it's closed). */
+function useKeyboardHeight(): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const show = Keyboard.addListener(showEvent, (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener(hideEvent, () => setHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height;
 }
 
 /** Lays children out in 1 column on phones and `columns` columns on iPad and desktop. */
