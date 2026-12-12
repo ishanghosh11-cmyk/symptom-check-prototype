@@ -263,3 +263,14 @@ ul.meds li.conflict .med-name, ul.meds li.conflict > span:not(.muted) { text-dec
 .media-item { margin: 0; display: grid; gap: 6px; }
 .media-item img, .media-item video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: #0b1220; border: 1px solid var(--line); display: block; }
 .media-item figcaption { font-size: 12px; }
+
+/* A repeat patient's earlier visits on the case page */
+.prev-visits { display: grid; gap: 10px; }
+.prev-visit { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.prev-visit summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.prev-visit summary .when { font-weight: 600; font-size: 13px; }
+.prev-visit summary .what { flex: 1 1 200px; }
+.prev-visit[open] summary { margin-bottom: 8px; }
+.prev-talk .msg { font-size: 14px; padding: 6px 10px; border-radius: 8px; margin-bottom: 4px; background: #f4f6fa; }
+.prev-talk .msg.doctor { background: #eef4ff; }
+.prev-talk .msg .who { font-weight: 600; }

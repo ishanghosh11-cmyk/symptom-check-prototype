@@ -7,6 +7,7 @@ import { CaseActions } from "@/components/CaseActions";
 import { LabWork } from "@/components/LabWork";
 import { FollowUps } from "@/components/FollowUps";
 import { PriorityControl } from "@/components/PriorityControl";
+import { PreviousVisits } from "@/components/PreviousVisits";
 import { ageOf, historyCompleteForPrescribing, missingHistory } from "@/lib/rules";
 import { ensureDraft, followUpOpen } from "@/lib/cases";
 import { prescriptionConflicts } from "@/lib/allergies";
@@ -42,6 +43,10 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
   const historyOk = historyCompleteForPrescribing(p);
   const missing = missingHistory(p);
   const visits = db.cases.filter((x) => x.patientId === p.id).length;
+  // Repeat patient: their earlier visits, newest first, shown right in this case.
+  const earlier = db.cases
+    .filter((x) => x.patientId === p.id && x.id !== c.id && x.createdAt < c.createdAt)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   // Abnormal labs are shown as compact chips; the rest of the AI's notes as a list.
   const abnormal = (c.labs ?? []).flatMap((l) => (l.results ?? []).filter((r) => r.flag !== "normal"));
@@ -182,6 +187,15 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
               ))}
             </div>
           </section>
+
+          {earlier.length > 0 && (
+            <section className="card">
+              <h3>
+                Repeat patient · {earlier.length} previous {earlier.length === 1 ? "visit" : "visits"}
+              </h3>
+              <PreviousVisits visits={earlier} />
+            </section>
+          )}
 
           {(c.attachments?.length ?? 0) > 0 && (
             <section className="card">
