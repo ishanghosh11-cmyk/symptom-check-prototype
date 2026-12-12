@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { SPECIALTY_LABEL, StatusBadge, URGENCY, waitText } from "@/components/badges";
 import { ResetButton } from "@/components/ResetButton";
-import { ageOf, DAILY_CASE_LIMIT, isOpen, sortQueue } from "@/lib/rules";
+import { ageOf, countsTowardDailyLimit, DAILY_CASE_LIMIT, isOpen, sortQueue } from "@/lib/rules";
 import { awaitingFollowUpReply, followUpOpen } from "@/lib/cases";
 import { readDb } from "@/lib/store";
 import type { Case } from "@/lib/types";
@@ -36,7 +36,7 @@ async function Queue() {
     .slice(0, 8);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const todayCount = db.cases.filter((c) => new Date(c.createdAt) >= today && c.status !== "referred").length;
+  const todayCount = db.cases.filter((c) => countsTowardDailyLimit(c, today)).length;
 
   return (
     <>

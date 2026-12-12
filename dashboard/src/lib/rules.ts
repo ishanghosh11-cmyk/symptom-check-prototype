@@ -5,7 +5,16 @@ export const LAUNCH_STATES = ["TX"];
 export const FREE_VISITS = 5;
 export const VISIT_FEE_USD = 15;
 // One ER doctor, 5 to 10 cases a day for now. Neurological cases are never turned away.
-export const DAILY_CASE_LIMIT = 10;
+// Set DAILY_CASE_LIMIT on the host to change it.
+export const DAILY_CASE_LIMIT = Number(process.env.DAILY_CASE_LIMIT) > 0 ? Number(process.env.DAILY_CASE_LIMIT) : 10;
+
+/**
+ * Visits that use up one of today's slots: sent today from the app, not referred out. The built-in sample visits
+ * (fixed ids like "case-1001", re-dated to "today" on every reset) don't count, or testing would always be full.
+ */
+export function countsTowardDailyLimit(c: Case, startOfToday: Date): boolean {
+  return !/^case-\d{4}$/.test(c.id) && new Date(c.createdAt) >= startOfToday && c.status !== "referred";
+}
 
 const NEURO_TERMS = [
   "numb",
