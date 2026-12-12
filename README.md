@@ -21,7 +21,7 @@ The rules from the design doc are in `dashboard/src/lib/rules.ts` and `dashboard
 - **5 free visits, then $15** (no real payment in the prototype).
 - **Prescribing is locked** until the patient's full medical and prescription history is on file.
 - **Primary care report:** with the patient's consent, a report is due to their primary care doctor within 72 hours (Texas rule).
-- **Daily limit:** 10 visits a day for the launch doctor; neurological cases are never turned away.
+- **Daily limit:** 50 visits a day (change with `DAILY_CASE_LIMIT`); the built-in sample visits don't count; neurological cases are never turned away.
 - Patients never see the AI draft; the patient API strips it.
 - **Photos and videos:** patients can add up to 10 to a visit (when they start it, or later from the visit page), for things like a rash. Photos up to 15 MB, videos about a minute (50 MB). The doctor sees them on the case page.
 

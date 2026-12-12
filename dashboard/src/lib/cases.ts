@@ -3,6 +3,7 @@ import { draftCase, PROMPT_VERSION } from "./ai";
 import { evidenceFor } from "./evidence";
 import {
   DAILY_CASE_LIMIT,
+  countsTowardDailyLimit,
   LAUNCH_STATES,
   feeForNextVisit,
   historyCompleteForPrescribing,
@@ -37,10 +38,10 @@ export interface NewCaseInput {
   sex?: Sex; // sent when the patient adds it on this visit
 }
 
-function startOfToday(): string {
+function startOfToday(): Date {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
-  return d.toISOString();
+  return d;
 }
 
 export async function createCase(input: NewCaseInput): Promise<Case> {
@@ -63,7 +64,7 @@ export async function createCase(input: NewCaseInput): Promise<Case> {
 
     // Daily limit for the one launch doctor. Neurological cases are never turned away.
     const today = startOfToday();
-    const todaysCases = db.cases.filter((x) => x.createdAt >= today && x.status !== "referred").length;
+    const todaysCases = db.cases.filter((x) => countsTowardDailyLimit(x, today)).length;
     if (!orthopedic && urgency !== "neuro" && todaysCases >= DAILY_CASE_LIMIT) {
       throw new CaseError("Today's visits are full. The next opening is tomorrow morning.", 429, "daily_limit");
     }
