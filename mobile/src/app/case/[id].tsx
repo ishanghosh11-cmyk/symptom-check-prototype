@@ -303,7 +303,6 @@ export default function CaseScreen() {
               now.
             </Banner>
             <Button kind="danger" title="End visit" busy={busy} onPress={endVisit} />
-            <Button kind="secondary" title="Call 911" onPress={() => Linking.openURL("tel:911")} />
             <Button kind="ghost" title="Keep my visit open" onPress={() => setConfirmEnd(false)} />
           </Card>
         </View>
