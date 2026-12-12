@@ -24,9 +24,9 @@ export async function sendPush(
   msg: { title: string; body: string },
   caseId: string,
   patientId: string,
-): Promise<string[]> {
+): Promise<{ result: "sent" | "no_phone" | "failed"; phones: number; dead: string[] }> {
   const to = (tokens ?? []).filter((t) => t.startsWith("ExponentPushToken[") || t.startsWith("ExpoPushToken["));
-  if (to.length === 0) return [];
+  if (to.length === 0) return { result: "no_phone", phones: 0, dead: [] };
   try {
     const res = await fetch(EXPO_PUSH_URL, {
       method: "POST",
@@ -47,19 +47,21 @@ export async function sendPush(
     });
     if (!res.ok) {
       console.error("push: Expo push service returned", res.status);
-      return [];
+      return { result: "failed", phones: 0, dead: [] };
     }
     const out = (await res.json()) as { data?: { status: string; message?: string; details?: { error?: string } }[] };
     const dead: string[] = [];
+    let ok = 0;
     (out.data ?? []).forEach((ticket, i) => {
+      if (ticket.status === "ok") ok++;
       if (ticket.status === "error") {
         console.error("push: not sent to", to[i], ticket.details?.error ?? "", ticket.message ?? "");
         if (ticket.details?.error === "DeviceNotRegistered") dead.push(to[i]);
       }
     });
-    return dead;
+    return { result: ok > 0 ? "sent" : "failed", phones: ok, dead };
   } catch (err) {
     console.error("push: could not reach the Expo push service", err);
-    return [];
+    return { result: "failed", phones: 0, dead: [] };
   }
 }

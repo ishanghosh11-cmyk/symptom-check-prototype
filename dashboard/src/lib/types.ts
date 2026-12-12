@@ -161,6 +161,8 @@ export interface Case {
   escalation?: { from: Urgency; to: Urgency; reason: string; at: string };
   // Set when a doctor moves the case up or down by hand. Rules can still move it up again later.
   priorityChange?: { from: Urgency; to: Urgency; reason: string; by: string; at: string };
+  // Receipt for the last phone notification sent to the patient about this case.
+  lastNotice?: { title: string; at: string; result: "sent" | "no_phone" | "failed"; phones: number };
   createdAt: string;
   updatedAt: string;
 }

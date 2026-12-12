@@ -66,6 +66,18 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
               <span className="badge">{SPECIALTY_LABEL[c.specialty]}</span>
               <span className="badge">{c.fee === 0 ? "Free visit" : `$${c.fee} visit`}</span>
               {c.visitType === "video" && <span className="badge neuro">Video visit</span>}
+              {c.lastNotice && (
+                <span
+                  className={`badge dot ${c.lastNotice.result === "sent" ? "ok" : c.lastNotice.result === "no_phone" ? "warn" : "red"}`}
+                  title={`"${c.lastNotice.title}" at ${new Date(c.lastNotice.at).toLocaleString()}`}
+                >
+                  {c.lastNotice.result === "sent"
+                    ? `Patient notified on phone · ${new Date(c.lastNotice.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+                    : c.lastNotice.result === "no_phone"
+                      ? "No phone registered: patient sees it only in the app"
+                      : "Phone notification failed: check the dashboard's internet"}
+                </span>
+              )}
             </div>
           </div>
           <div style={{ display: "grid", gap: 10, justifyItems: "end" }}>

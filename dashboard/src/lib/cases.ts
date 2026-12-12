@@ -206,12 +206,15 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
         ? PUSH_MESSAGES[action.kind as keyof typeof PUSH_MESSAGES]
         : undefined;
   if (msg) {
-    const dead = await sendPush(tokens, msg, c.id, c.patientId);
-    if (dead.length)
-      await updateDb((db) => {
-        const p = db.patients.find((x) => x.id === c.patientId);
-        if (p) p.pushTokens = p.pushTokens?.filter((t) => !dead.includes(t));
-      });
+    const sent = await sendPush(tokens, msg, c.id, c.patientId);
+    const notice = { title: msg.title, at: new Date().toISOString(), result: sent.result, phones: sent.phones };
+    return updateDb((db) => {
+      const p = db.patients.find((x) => x.id === c.patientId);
+      if (p && sent.dead.length) p.pushTokens = p.pushTokens?.filter((t) => !sent.dead.includes(t));
+      const fresh = db.cases.find((x) => x.id === c.id)!;
+      fresh.lastNotice = notice;
+      return fresh;
+    });
   }
   return c;
 }
