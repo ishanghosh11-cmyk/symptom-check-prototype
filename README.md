@@ -24,6 +24,13 @@ The rules from the design doc are in `dashboard/src/lib/rules.ts` and `dashboard
 - **Daily limit:** 10 visits a day for the launch doctor; neurological cases are never turned away.
 - Patients never see the AI draft; the patient API strips it.
 
+## Who can see what
+
+- **Patients** sign in on the phone with a private code (dashboard **Patient codes** page). The server only ever returns that patient's own visits, history and prescriptions. **New code** on that page signs every phone using the old code out.
+- **Doctors:** every dashboard page and doctor action needs `DASHBOARD_PASSWORD` on the online host. 10 wrong passwords from one address block it for 15 minutes.
+- **Activity** page: every doctor action, data reset, new code and patient sign-in (including failed ones).
+- Limits on code guessing (10 tries per 15 minutes) and on AI use (30 question sets per patient per hour).
+
 ## Run it
 
 You need [Node.js](https://nodejs.org) 20 or newer on your computer, and the free **Expo Go** app on your iPhone. Your phone and computer must be on the same Wi-Fi.
@@ -49,7 +56,7 @@ npx expo start --go
 
 Scan the QR code with your iPhone camera; it opens in Expo Go.
 
-**3. Try the flow:** pick a test patient, start a visit, answer the questions, send it. Watch it appear in the dashboard queue, ask the patient a question, answer it on the phone, then sign and send a result.
+**3. Try the flow:** open the dashboard's **Patient codes** page and sign in on the phone with a test patient's private code, start a visit, answer the questions, send it. Watch it appear in the dashboard queue, ask the patient a question, answer it on the phone, then sign and send a result.
 
 ### Use it on an iPad or a computer
 
@@ -68,7 +75,7 @@ npx eas-cli@latest init      # adds the project id to app.json
 npm start
 ```
 
-Then pick a test patient and allow notifications. Without this step the app still shows alerts, but only while it is open.
+Then sign in with a test patient's code and allow notifications. Without this step the app still shows alerts, but only while it is open.
 
 ### Use real AI (optional)
 
@@ -82,6 +89,6 @@ Model: `claude-opus-5-5`, with structured outputs so drafts always have the same
 
 ## Not built yet
 
-- Patient and doctor sign-in, audit log, encryption at rest (the prototype stores data in `dashboard/.data/db.json`)
+- Real patient accounts (the prototype uses private codes per test patient), a separate sign-in for each doctor, a tamper-proof audit log (the prototype writes `audit.log` next to the data), encryption at rest (the prototype stores data in `dashboard/.data/db.json`)
 - Real video calls, push notifications, photo upload, payments, e-prescribing, the primary care report itself
 - Pediatric accounts (waiting on the pediatric ER doctor), specialist routing beyond a label

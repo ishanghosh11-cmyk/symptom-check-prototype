@@ -112,12 +112,22 @@ export class ApiError extends Error {
   }
 }
 
+// The signed-in patient's pass, sent with every request. The server only shows that patient's own records.
+let authToken: string | null = null;
+export function setAuthToken(token: string | null) {
+  authToken = token;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
       ...init,
-      headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+      headers: {
+        "content-type": "application/json",
+        ...(authToken ? { authorization: `Bearer ${authToken}` } : {}),
+        ...(init?.headers ?? {}),
+      },
     });
   } catch {
     throw new ApiError(`Can't reach the server at ${API_URL}. Is the dashboard running, and is your phone on the same Wi-Fi?`);
@@ -128,7 +138,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  patients: () => request<TestPatient[]>("/api/patients"),
+  signIn: (code: string) =>
+    request<{ token: string; patient: TestPatient }>("/api/session", { method: "POST", body: JSON.stringify({ code }) }),
+  me: () => request<TestPatient>("/api/session"),
   casesFor: (patientId: string) => request<PatientCase[]>(`/api/patients/${patientId}/cases`),
   questions: (complaint: string, bodyArea?: string) =>
     request<{ questions: string[] }>("/api/intake/questions", {
