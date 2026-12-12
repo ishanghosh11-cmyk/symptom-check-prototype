@@ -1,12 +1,13 @@
 // Holds the signed-in test patient and the visit being filled in, across the intake screens.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, setAuthToken, type TestPatient } from "./api";
+import { api, setAuthToken, type PickedMedia, type TestPatient } from "./api";
 import { loadSessions, saveSessions, type SavedSession } from "./session";
 
 export interface VisitDraft {
   complaint: string;
   bodyArea?: string;
   answers: { question: string; answer: string }[];
+  media?: PickedMedia[]; // photos or videos to send with the visit
 }
 
 const EMPTY: VisitDraft = { complaint: "", answers: [] };

@@ -159,6 +159,15 @@ export interface DoctorResult {
   pcpReportDue?: string; // Texas: report to the primary care doctor within 72 hours, with consent
 }
 
+/** A photo or video the patient added to a visit (e.g. a rash). The file itself lives in DATA_DIR/uploads. */
+export interface Attachment {
+  id: string;
+  kind: "photo" | "video";
+  mime: string; // worked out from the file's own bytes, not from what the phone said
+  size: number; // bytes
+  at: string;
+}
+
 export interface Case {
   id: string;
   patientId: string;
@@ -170,6 +179,7 @@ export interface Case {
   visitType: "text" | "video";
   fee: number; // 0 for the first 5 visits, then $15
   answers: Answer[];
+  attachments?: Attachment[]; // photos and videos from the patient
   aiDraft?: AiDraft;
   pendingQuestion?: string;
   returnedToTopAt?: string; // set when the patient answers a doctor's question

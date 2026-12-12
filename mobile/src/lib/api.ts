@@ -76,6 +76,25 @@ export interface PrescriptionList {
   usualPharmacyId: string | null;
 }
 
+/** A photo or video the patient added to a visit. */
+export interface Attachment {
+  id: string;
+  kind: "photo" | "video";
+  mime: string;
+  size: number;
+  at: string;
+}
+
+/** A photo or video picked on the phone, not sent yet. */
+export interface PickedMedia {
+  uri: string;
+  kind: "photo" | "video";
+  mime: string;
+  name: string;
+  size?: number;
+  file?: Blob; // web only
+}
+
 export interface PatientCase {
   id: string;
   chiefComplaint: string;
@@ -84,6 +103,7 @@ export interface PatientCase {
   visitType: "text" | "video";
   fee: number;
   answers: { question: string; answer: string; askedBy: "intake" | "doctor" }[];
+  attachments?: Attachment[];
   pendingQuestion?: string;
   referralReason?: string;
   labs?: LabOrder[];
@@ -116,6 +136,35 @@ export class ApiError extends Error {
 let authToken: string | null = null;
 export function setAuthToken(token: string | null) {
   authToken = token;
+}
+
+/** Address and sign-in header for showing one of the patient's own photos. */
+export function attachmentSource(caseId: string, attId: string) {
+  return {
+    uri: `${API_URL}/api/cases/${caseId}/attachments/${attId}`,
+    headers: authToken ? { authorization: `Bearer ${authToken}` } : undefined,
+  };
+}
+
+/** Sends one photo or video. Not JSON, so it skips request() below. */
+async function uploadAttachment(caseId: string, m: PickedMedia): Promise<Attachment> {
+  const form = new FormData();
+  if (m.file) form.append("file", m.file, m.name);
+  // React Native's way of sending a file from the phone: point at it, the phone streams it.
+  else form.append("file", { uri: m.uri, name: m.name, type: m.mime } as unknown as Blob);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/cases/${caseId}/attachments`, {
+      method: "POST",
+      headers: authToken ? { authorization: `Bearer ${authToken}` } : {},
+      body: form,
+    });
+  } catch {
+    throw new ApiError(`Couldn't send that ${m.kind}. Check your internet and try again.`);
+  }
+  const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+  if (!res.ok) throw new ApiError(body.error ?? `Upload failed (${res.status})`, body.code);
+  return body as Attachment;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -161,6 +210,9 @@ export const api = {
   prescriptions: (patientId: string) => request<PrescriptionList>(`/api/patients/${patientId}/prescriptions`),
   choosePharmacy: (caseId: string, pharmacyId: string, makeUsual: boolean) =>
     request<Prescription>(`/api/cases/${caseId}/pharmacy`, { method: "POST", body: JSON.stringify({ pharmacyId, makeUsual }) }),
+  upload: uploadAttachment,
+  removeAttachment: (caseId: string, attId: string) =>
+    request<{ ok: true }>(`/api/cases/${caseId}/attachments/${attId}`, { method: "DELETE" }),
   answer: (id: string, answer: string) =>
     request<PatientCase>(`/api/cases/${id}/answer`, { method: "POST", body: JSON.stringify({ answer }) }),
 };

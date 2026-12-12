@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { api, ApiError, type Sex } from "../../lib/api";
 import { Banner, Button, Card, Divider, H2, Header, P, Progress, Row, Screen, Segmented, colors, s } from "../../lib/ui";
+import { AddMediaButtons, MAX_PER_VISIT, PickedGrid, pickMedia } from "../../lib/media";
 import { useVisit } from "../../lib/visit";
 
 const SEX_OPTIONS: { value: Sex; label: string }[] = [
@@ -12,13 +13,21 @@ const SEX_OPTIONS: { value: Sex; label: string }[] = [
 ];
 
 export default function Review() {
-  const { patient, setPatient, draft, resetDraft } = useVisit();
+  const { patient, setPatient, draft, setDraft, resetDraft } = useVisit();
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sex, setSex] = useState<Sex | null>(patient?.sex ?? null);
   if (!patient) return null;
   const needsSex = !patient.sex;
   const free = patient.freeVisitsLeft > 0;
+  const media = draft.media ?? [];
+
+  const addMedia = async (from: "camera" | "library") => {
+    const out = await pickMedia(from, MAX_PER_VISIT - media.length);
+    setError(out.error ?? null);
+    if (out.picked.length) setDraft({ ...draft, media: [...media, ...out.picked] });
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -33,13 +42,20 @@ export default function Review() {
       });
       if (c.status !== "referred") setPatient({ ...patient, sex, freeVisitsLeft: Math.max(0, patient.freeVisitsLeft - 1) });
       else if (sex !== patient.sex) setPatient({ ...patient, sex });
+      // The visit is saved. Now send the photos and videos one at a time.
+      let failed = 0;
+      for (let i = 0; i < media.length; i++) {
+        setSending(`Sending ${media[i].kind} ${i + 1} of ${media.length}…`);
+        await api.upload(c.id, media[i]).catch(() => failed++);
+      }
       resetDraft();
       router.dismissAll();
-      router.push(`/case/${c.id}`);
+      router.push(failed ? `/case/${c.id}?mediaFailed=${failed}` : `/case/${c.id}`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Something went wrong.");
     } finally {
       setBusy(false);
+      setSending(null);
     }
   };
 
@@ -49,6 +65,7 @@ export default function Review() {
       footer={
         <>
           {error && <Banner tone="danger">{error}</Banner>}
+          {sending && <P muted small>{sending}</P>}
           <Button title={free ? "Send to a doctor · Free" : "Send to a doctor · $15"} busy={busy} disabled={!sex} onPress={submit} />
           <Button kind="ghost" title="Change my answers" onPress={() => router.back()} />
         </>
@@ -75,6 +92,13 @@ export default function Review() {
             <P>{a.answer}</P>
           </View>
         ))}
+      </Card>
+
+      <Card>
+        <H2>Photos or videos (optional)</H2>
+        <P muted small>A picture helps with things like a rash, a cut or swelling. Only you and your doctor can see them.</P>
+        <PickedGrid items={media} onRemove={(i) => setDraft({ ...draft, media: media.filter((_, j) => j !== i) })} />
+        <AddMediaButtons onPick={addMedia} room={MAX_PER_VISIT - media.length} busy={busy} />
       </Card>
 
       <Banner tone={free ? "ok" : "info"}>

@@ -30,7 +30,7 @@ function corsHeaders(request: NextRequest): Record<string, string> {
   if (!origin || !allowed || !request.nextUrl.pathname.startsWith("/api/")) return {};
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "content-type, authorization",
     Vary: "Origin",
   };

@@ -257,3 +257,9 @@ ul.meds li.conflict .med-name, ul.meds li.conflict > span:not(.muted) { text-dec
 .privacy ul, .privacy ol { padding-left: 22px; }
 .privacy li { margin: 4px 0; }
 .privacy nav ol { columns: 2; margin: 8px 0 0; }
+
+/* Photos and videos the patient added to a visit */
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.media-item { margin: 0; display: grid; gap: 6px; }
+.media-item img, .media-item video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: #0b1220; border: 1px solid var(--line); display: block; }
+.media-item figcaption { font-size: 12px; }
