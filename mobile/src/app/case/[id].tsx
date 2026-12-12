@@ -1,7 +1,8 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Linking, Text, View } from "react-native";
 import { api, type PatientCase } from "../../lib/api";
+import { rxStatus } from "../../lib/rx";
 import { statusLabel, statusShort, statusTone } from "../../lib/status";
 import { Avatar, Banner, Button, Card, Divider, Field, H1, H2, P, Pill, Screen, colors, initials, s, useLayout } from "../../lib/ui";
 
@@ -98,6 +99,25 @@ export default function CaseScreen() {
           <View style={{ backgroundColor: colors.accentSoft, borderRadius: 14, padding: 14, gap: 4 }}>
             <Text style={[s.label, { color: colors.accentInk }]}>Prescription</Text>
             <P>{c.result.prescription}</P>
+            {(() => {
+              const st = rxStatus({ status: !c.pharmacy ? "needs_pharmacy" : !c.rxSignoff ? "awaiting_signoff" : "sent", pharmacy: c.pharmacy ?? null });
+              return (
+                <View style={{ gap: 8, marginTop: 6 }}>
+                  <Pill label={st.label} tone={st.tone} />
+                  {c.pharmacy && (
+                    <P small>
+                      {c.pharmacy.name} · {c.pharmacy.address}
+                    </P>
+                  )}
+                  <P muted small>{st.detail}</P>
+                  <Button
+                    kind={c.pharmacy ? "secondary" : "primary"}
+                    title={c.pharmacy ? "Change pharmacy" : "Choose a pharmacy"}
+                    onPress={() => router.push(`/pharmacy/${c.id}`)}
+                  />
+                </View>
+              );
+            })()}
           </View>
         )}
       </Card>,

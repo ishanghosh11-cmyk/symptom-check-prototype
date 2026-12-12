@@ -27,6 +27,7 @@ export function seedDb(): Db {
         name: "Ana Test",
         dateOfBirth: "1994-04-12",
         sex: "female",
+        preferredPharmacyId: "rx-bluebonnet", // so a new prescription for Ana goes straight to her usual pharmacy
         state: "TX",
         allergies: ["penicillin"],
         medications: ["cetirizine 10 mg daily"],
@@ -524,6 +525,7 @@ export function seedDb(): Db {
           patientMessage: "This looks like a mild asthma flare from your cold.",
           signedAt: hoursAgo(24 * 60 - 1),
         },
+        rxSignoff: { doctorName: "Dr. Test ER", at: hoursAgo(24 * 60 - 6) },
         createdAt: hoursAgo(24 * 60),
         updatedAt: hoursAgo(24 * 60 - 1),
       },
@@ -546,9 +548,20 @@ export function seedDb(): Db {
           action: "approved",
           assessment: "Seasonal allergic rhinitis",
           plan: "Daily cetirizine and fluticasone nasal spray during pollen season.",
+          prescription: "Fluticasone nasal spray 50 mcg, 2 sprays in each nostril once a day",
           patientMessage: "This looks like seasonal allergies.",
           signedAt: hoursAgo(24 * 200 - 2),
         },
+        pharmacy: {
+          pharmacyId: "rx-bluebonnet",
+          name: "Bluebonnet Pharmacy (test)",
+          kind: "pickup",
+          address: "1200 Congress Ave, Austin, TX",
+          phone: "(512) 555-0141",
+          chosenAt: hoursAgo(24 * 200 - 3),
+          how: "patient_chose",
+        },
+        rxSignoff: { doctorName: "Dr. Test ER", at: hoursAgo(24 * 200 - 8) },
         labs: [
           {
             id: "lab-0902",

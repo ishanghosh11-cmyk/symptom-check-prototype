@@ -16,6 +16,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/" className="brand">
             Doctor dashboard
           </Link>
+          <Link href="/prescriptions" style={{ fontWeight: 600 }}>
+            Prescriptions
+          </Link>
           <span style={{ display: "flex", gap: 12, alignItems: "center", marginLeft: "auto" }}>
             <LiveUpdates />
             <span className="badge warn">Prototype: made-up patients only</span>

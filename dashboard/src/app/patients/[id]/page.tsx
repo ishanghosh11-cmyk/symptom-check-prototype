@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StatusBadge, UrgencyBadge } from "@/components/badges";
 import { ageOf, historyCompleteForPrescribing } from "@/lib/rules";
+import { PharmacyStatus } from "@/components/PharmacyStatus";
 import { readDb } from "@/lib/store";
 
 function fmt(iso: string) {
@@ -88,6 +89,10 @@ async function HistoryView({
                     <>
                       <dt>Prescription</dt>
                       <dd>{c.result.prescription}</dd>
+                      <dt>Pharmacy</dt>
+                      <dd>
+                        <PharmacyStatus pharmacy={c.pharmacy} />
+                      </dd>
                     </>
                   )}
                   <dt>Signed</dt>
