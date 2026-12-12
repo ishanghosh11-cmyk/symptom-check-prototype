@@ -96,6 +96,11 @@ async function Queue() {
                           c.returnedToTopAt && <span className="badge top">Answered you</span>
                         )}
                         {abnormalLabs && !labsBack && <span className="badge warn">Abnormal labs</span>}
+                        {(c.attachments?.length ?? 0) > 0 && (
+                          <span className="badge">
+                            {c.attachments!.length} {c.attachments!.length === 1 ? "photo/video" : "photos/videos"}
+                          </span>
+                        )}
                         {c.status !== "submitted" && <StatusBadge c={c} />}
                       </div>
                     )}

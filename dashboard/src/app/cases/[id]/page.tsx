@@ -183,6 +183,39 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </section>
 
+          {(c.attachments?.length ?? 0) > 0 && (
+            <section className="card">
+              <h3>Photos and videos from the patient ({c.attachments!.length})</h3>
+              <div className="media-grid">
+                {c.attachments!.map((m) => {
+                  const src = `/api/doctor/cases/${c.id}/attachments/${m.id}`;
+                  const when = new Date(m.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+                  return (
+                    <figure key={m.id} className="media-item">
+                      {m.kind === "video" ? (
+                        <video src={src} controls preload="metadata" playsInline />
+                      ) : (
+                        <a href={src} target="_blank" rel="noreferrer" title="Open full size">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- private file behind the doctor password */}
+                          <img src={src} alt={`Photo from ${p.name}, ${when}`} />
+                        </a>
+                      )}
+                      <figcaption className="muted">
+                        {m.kind === "video" ? "Video" : "Photo"} · {when}
+                        {m.mime === "image/heic" && (
+                          <>
+                            {" "}
+                            · <a href={src} download>Download</a> (HEIC opens in Safari or Preview)
+                          </>
+                        )}
+                      </figcaption>
+                    </figure>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {(c.status === "approved" || c.status === "referred") && (
             <section className="card">
               <h3>Follow-up questions</h3>

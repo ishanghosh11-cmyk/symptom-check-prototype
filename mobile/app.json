@@ -22,7 +22,15 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Lets you add photos or videos of your symptoms (like a rash) for your doctor.",
+          "cameraPermission": "Lets you take a photo or video of your symptoms (like a rash) for your doctor.",
+          "microphonePermission": "Records sound when you take a video for your doctor."
+        }
+      ]
     ],
     "scheme": "symptomcheck"
   }

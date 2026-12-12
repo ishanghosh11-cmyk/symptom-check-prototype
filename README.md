@@ -23,12 +23,14 @@ The rules from the design doc are in `dashboard/src/lib/rules.ts` and `dashboard
 - **Primary care report:** with the patient's consent, a report is due to their primary care doctor within 72 hours (Texas rule).
 - **Daily limit:** 10 visits a day for the launch doctor; neurological cases are never turned away.
 - Patients never see the AI draft; the patient API strips it.
+- **Photos and videos:** patients can add up to 10 to a visit (when they start it, or later from the visit page), for things like a rash. Photos up to 15 MB, videos about a minute (50 MB). The doctor sees them on the case page.
 
 ## Who can see what
 
 - **Patients** sign in on the phone with a private code (dashboard **Patient codes** page). The server only ever returns that patient's own visits, history and prescriptions. **New code** on that page signs every phone using the old code out.
 - **Doctors:** every dashboard page and doctor action needs `DASHBOARD_PASSWORD` on the online host. 10 wrong passwords from one address block it for 15 minutes.
 - **Activity** page: every doctor action, data reset, new code and patient sign-in (including failed ones).
+- **Photos and videos** are saved on the server's disk next to the data (`DATA_DIR/uploads`), not in a public folder. A patient can only add to or open files on their own visits; the doctor's copy is behind the doctor password. The server checks each file really is a photo or video, whatever the phone says. Patients can take one back only until a doctor opens the visit.
 - Limits on code guessing (10 tries per 15 minutes) and on AI use (30 question sets per patient per hour).
 
 ## Run it
@@ -89,6 +91,6 @@ Model: `claude-opus-5-5`, with structured outputs so drafts always have the same
 
 ## Not built yet
 
-- Real patient accounts (the prototype uses private codes per test patient), a separate sign-in for each doctor, a tamper-proof audit log (the prototype writes `audit.log` next to the data), encryption at rest (the prototype stores data in `dashboard/.data/db.json`)
-- Real video calls, push notifications, photo upload, payments, e-prescribing, the primary care report itself
+- Real patient accounts (the prototype uses private codes per test patient), a separate sign-in for each doctor, a tamper-proof audit log (the prototype writes `audit.log` next to the data), encryption at rest (the prototype stores data in `dashboard/.data/db.json` and photos in `dashboard/.data/uploads`), removing location details from photos
+- Real video calls, payments, e-prescribing, the primary care report itself
 - Pediatric accounts (waiting on the pediatric ER doctor), specialist routing beyond a label
