@@ -146,25 +146,34 @@ export function attachmentSource(caseId: string, attId: string) {
   };
 }
 
-/** Sends one photo or video. Not JSON, so it skips request() below. */
-async function uploadAttachment(caseId: string, m: PickedMedia): Promise<Attachment> {
+/**
+ * Sends one photo or video. Uses XMLHttpRequest, not fetch: the app's fetch (Expo's) can't send a file from the
+ * phone by its address, but React Native's XMLHttpRequest streams it straight from disk.
+ */
+function uploadAttachment(caseId: string, m: PickedMedia): Promise<Attachment> {
   const form = new FormData();
   if (m.file) form.append("file", m.file, m.name);
-  // React Native's way of sending a file from the phone: point at it, the phone streams it.
   else form.append("file", { uri: m.uri, name: m.name, type: m.mime } as unknown as Blob);
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}/api/cases/${caseId}/attachments`, {
-      method: "POST",
-      headers: authToken ? { authorization: `Bearer ${authToken}` } : {},
-      body: form,
-    });
-  } catch {
-    throw new ApiError(`Couldn't send that ${m.kind}. Check your internet and try again.`);
-  }
-  const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-  if (!res.ok) throw new ApiError(body.error ?? `Upload failed (${res.status})`, body.code);
-  return body as Attachment;
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_URL}/api/cases/${caseId}/attachments`);
+    if (authToken) xhr.setRequestHeader("authorization", `Bearer ${authToken}`);
+    xhr.timeout = 5 * 60_000;
+    xhr.onload = () => {
+      let body: { error?: string; code?: string } = {};
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        // not JSON (e.g. a proxy error page)
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as Attachment);
+      else reject(new ApiError(body.error ?? `Upload failed (${xhr.status})`, body.code));
+    };
+    const offline = () => reject(new ApiError(`Couldn't send that ${m.kind}. Check your internet and try again.`));
+    xhr.onerror = offline;
+    xhr.ontimeout = offline;
+    xhr.send(form);
+  });
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
