@@ -4,7 +4,8 @@ import path from "path";
 import { seedDb } from "./seed";
 import type { Db } from "./types";
 
-const DB_PATH = path.join(process.cwd(), ".data", "db.json");
+// DATA_DIR lets the online host keep the data on a disk that survives restarts and redeploys.
+const DB_PATH = path.join(process.env.DATA_DIR || path.join(process.cwd(), ".data"), "db.json");
 
 let writeChain: Promise<unknown> = Promise.resolve();
 
