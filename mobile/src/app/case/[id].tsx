@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Linking, Text, View } from "react-native";
-import { api, type PatientCase } from "../../lib/api";
-import { AddMediaButtons, MAX_PER_VISIT, SavedGrid, pickMedia } from "../../lib/media";
+import { api, type PatientCase, type PickedMedia } from "../../lib/api";
+import { AddMediaButtons, MAX_PER_VISIT, PickedGrid, SavedGrid, pickMedia } from "../../lib/media";
 import { rxStatus } from "../../lib/rx";
 import { statusLabel, statusShort, statusTone } from "../../lib/status";
 import { Avatar, Banner, Button, Card, Divider, Field, H1, H2, P, Pill, Screen, colors, initials, s, useLayout } from "../../lib/ui";
@@ -21,6 +21,7 @@ export default function CaseScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [pending, setPending] = useState<PickedMedia[]>([]); // picked, not sent until the patient taps Upload
   const [mediaError, setMediaError] = useState<string | null>(
     mediaFailed ? `${mediaFailed === "1" ? "One photo or video" : `${mediaFailed} photos or videos`} didn't send. You can add them again below.` : null,
   );
@@ -175,24 +176,30 @@ export default function CaseScreen() {
 
   // ---- Photos and videos: the patient can add more until they close the visit.
   const attachments = c.attachments ?? [];
-  const room = MAX_PER_VISIT - attachments.length;
+  const room = MAX_PER_VISIT - attachments.length - pending.length;
   const canRemove = c.status === "submitted" || c.status === "needs_info";
+  // Picking only adds to the "ready to upload" list. Nothing reaches the doctor until the patient taps Upload.
   const addMedia = async (from: "camera" | "library") => {
     const out = await pickMedia(from, room);
     setMediaError(out.error ?? null);
-    let failed = 0;
-    for (let i = 0; i < out.picked.length; i++) {
-      setUploading(`Sending ${i + 1} of ${out.picked.length}…`);
+    if (out.picked.length) setPending((p) => [...p, ...out.picked]);
+  };
+  const uploadPending = async () => {
+    const left: PickedMedia[] = [];
+    let lastError: string | null = null;
+    for (let i = 0; i < pending.length; i++) {
+      setUploading(`Uploading ${i + 1} of ${pending.length}…`);
       try {
-        await api.upload(c.id, out.picked[i]);
+        await api.upload(c.id, pending[i]);
       } catch (e) {
-        failed++;
-        setMediaError((e as Error).message);
+        left.push(pending[i]);
+        lastError = (e as Error).message;
       }
     }
     setUploading(null);
-    if (out.picked.length) load();
-    if (failed > 1) setMediaError(`${failed} didn't send. Check your internet and try again.`);
+    setPending(left); // anything that failed stays, so the patient can tap Upload again
+    setMediaError(left.length > 1 ? `${left.length} didn't upload. Check your internet and tap Upload again.` : lastError);
+    load();
   };
   const removeMedia = async (attId: string) => {
     try {
@@ -214,6 +221,17 @@ export default function CaseScreen() {
               : "Only you and your doctor can see these."}
         </P>
         <SavedGrid caseId={c.id} items={attachments} onRemove={canRemove && !c.patientClosedAt ? removeMedia : undefined} />
+        {pending.length > 0 && (
+          <View style={{ gap: 8 }}>
+            <Text style={s.label}>Ready to upload</Text>
+            <PickedGrid items={pending} onRemove={(i) => setPending((p) => p.filter((_, j) => j !== i))} />
+            <Button
+              title={pending.length === 1 ? "Upload to my doctor" : `Upload ${pending.length} to my doctor`}
+              busy={!!uploading}
+              onPress={uploadPending}
+            />
+          </View>
+        )}
         {uploading && <P muted small>{uploading}</P>}
         {mediaError && <Banner tone="danger">{mediaError}</Banner>}
         {!c.patientClosedAt && <AddMediaButtons onPick={addMedia} room={room} busy={!!uploading} />}

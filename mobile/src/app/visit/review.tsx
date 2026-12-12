@@ -96,7 +96,7 @@ export default function Review() {
 
       <Card>
         <H2>Photos or videos (optional)</H2>
-        <P muted small>A picture helps with things like a rash, a cut or swelling. Only you and your doctor can see them.</P>
+        <P muted small>A picture helps with things like a rash, a cut or swelling. They're sent with your visit when you tap Send to a doctor. Only you and your doctor can see them.</P>
         <PickedGrid items={media} onRemove={(i) => setDraft({ ...draft, media: media.filter((_, j) => j !== i) })} />
         <AddMediaButtons onPick={addMedia} room={MAX_PER_VISIT - media.length} busy={busy} />
       </Card>

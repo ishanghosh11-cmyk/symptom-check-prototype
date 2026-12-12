@@ -11,6 +11,20 @@ type Changes = {
   lastReply: { caseId: string; patientName: string; at: string; kind: "answer" | "followup" | "labs" | "media"; movedTo?: string; abnormal?: number } | null;
 };
 
+/** Pop-up on the doctor's computer. No health details, only who and that a photo arrived. */
+function alertDoctor(caseId: string, patientName: string, open: (href: string) => void) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  const n = new Notification("New photo from a patient", {
+    body: `${patientName} uploaded a photo or video. Click to open the case.`,
+    tag: `media-${caseId}`, // several photos at once show as one alert
+  });
+  n.onclick = () => {
+    window.focus();
+    open(`/cases/${caseId}`);
+    n.close();
+  };
+}
+
 // Keeps every dashboard page up to date: when a patient answers or a new case arrives, the page
 // refreshes on its own, and a banner says who answered.
 export function LiveUpdates() {
@@ -18,6 +32,9 @@ export function LiveUpdates() {
   const sig = useRef<string | null>(null);
   const seenReply = useRef<string | null>(null);
   const [notice, setNotice] = useState<Changes["lastReply"]>(null);
+  // Computer alerts (the pop-up in the corner of the screen) for new patient photos. They show while a dashboard
+  // tab is open, even if it's in the background. The browser asks the doctor once.
+  const [alerts, setAlerts] = useState<NotificationPermission | "unsupported" | null>(null);
 
   useEffect(() => {
     let stopped = false;
@@ -26,9 +43,11 @@ export function LiveUpdates() {
         const res = await fetch("/api/changes", { cache: "no-store" });
         const data = (await res.json()) as Changes;
         if (stopped) return;
+        setAlerts(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
         if (sig.current !== null && data.signature !== sig.current) router.refresh();
         if (seenReply.current !== null && data.lastReply && data.lastReply.at !== seenReply.current) {
           setNotice(data.lastReply);
+          if (data.lastReply.kind === "media") alertDoctor(data.lastReply.caseId, data.lastReply.patientName, (href) => router.push(href));
         }
         sig.current = data.signature;
         seenReply.current = data.lastReply?.at ?? "";
@@ -44,7 +63,20 @@ export function LiveUpdates() {
     };
   }, [router]);
 
-  if (!notice) return <span className="muted live">● Live</span>;
+  const turnOn =
+    alerts === "default" ? (
+      <button onClick={() => void Notification.requestPermission().then(setAlerts)} title="Get a pop-up when a patient uploads a photo">
+        Turn on photo alerts
+      </button>
+    ) : null;
+
+  if (!notice)
+    return (
+      <span style={{ display: "inline-flex", gap: 10, alignItems: "center" }}>
+        {turnOn}
+        <span className="muted live">● Live</span>
+      </span>
+    );
   return (
     <span className="badge live-notice">
       {notice.kind === "labs"
