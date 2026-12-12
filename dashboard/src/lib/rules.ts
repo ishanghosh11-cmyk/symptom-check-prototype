@@ -4,9 +4,9 @@ import type { Answer, Case, PatientProfile, Specialty, Urgency } from "./types";
 export const LAUNCH_STATES = ["TX"];
 export const FREE_VISITS = 5;
 export const VISIT_FEE_USD = 15;
-// One ER doctor, 5 to 10 cases a day for now. Neurological cases are never turned away.
+// Up to 50 visits a day (ishan, Dec 2026). Neurological cases are never turned away.
 // Set DAILY_CASE_LIMIT on the host to change it.
-export const DAILY_CASE_LIMIT = Number(process.env.DAILY_CASE_LIMIT) > 0 ? Number(process.env.DAILY_CASE_LIMIT) : 10;
+export const DAILY_CASE_LIMIT = Number(process.env.DAILY_CASE_LIMIT) > 0 ? Number(process.env.DAILY_CASE_LIMIT) : 50;
 
 /**
  * Visits that use up one of today's slots: sent today from the app, not referred out. The built-in sample visits
