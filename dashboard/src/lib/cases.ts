@@ -241,6 +241,7 @@ export type DoctorAction =
       patientMessage: string;
       edited: boolean;
       allergyAcknowledged?: boolean; // doctor saw the allergy warning and prescribes anyway
+      sendRxNow?: boolean; // urgent: skip the end-of-day approval and send the prescription right away
     }
   | { kind: "ask"; question: string }
   | { kind: "refer"; reason: string }
@@ -431,7 +432,7 @@ function doctorActInDb(
         // A prescription goes to the patient's usual pharmacy if they saved one; otherwise they choose in the app.
         const usual = action.prescription ? pharmacyById(patient.preferredPharmacyId) : undefined;
         c.pharmacy = usual ? choiceFor(usual, "usual_pharmacy", now) : undefined;
-        c.rxSignoff = undefined;
+        c.rxSignoff = action.prescription && action.sendRxNow ? { doctorName: doctor.name, at: now, urgent: true } : undefined;
         break;
       }
     }

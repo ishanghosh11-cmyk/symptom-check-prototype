@@ -54,6 +54,11 @@ function RxTable({ rows, patients, pending }: { rows: Case[]; patients: Map<stri
                 ) : (
                   <>
                     {fmt(c.rxSignoff!.at)}
+                    {c.rxSignoff!.urgent && (
+                      <div>
+                        <span className="badge red">Urgent: sent right away</span>
+                      </div>
+                    )}
                     <div>
                       {c.pharmacy ? <span className="badge ok">Sent to pharmacy</span> : <span className="badge warn">Sends when patient picks a pharmacy</span>}
                     </div>
@@ -92,7 +97,8 @@ async function Prescriptions() {
           <h1>My prescriptions</h1>
           <p className="muted" style={{ margin: 0 }}>
             Every prescription you write waits here for your end-of-day approval. It goes to the patient&apos;s pharmacy once you
-            approve it and the patient has picked a pharmacy in the app.
+            approve it and the patient has picked a pharmacy in the app. Prescriptions you marked urgent skip this and go out
+            right away.
           </p>
         </div>
         <SignOffButton

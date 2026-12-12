@@ -177,7 +177,8 @@ export interface Case {
   result?: DoctorResult;
   pharmacy?: PharmacyChoice; // where this visit's prescription goes (only when result.prescription is set)
   // The doctor's end-of-day sign-off on this visit's prescription. It goes to the pharmacy only after this.
-  rxSignoff?: { doctorName: string; at: string };
+  // urgent: the doctor sent it right away when signing the result instead of waiting for the end-of-day batch.
+  rxSignoff?: { doctorName: string; at: string; urgent?: boolean };
   labs?: LabOrder[];
   // After a result, the visit stays open for follow-up questions until the patient closes it.
   followUps?: FollowUp[];

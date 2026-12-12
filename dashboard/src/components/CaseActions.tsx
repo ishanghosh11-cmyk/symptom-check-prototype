@@ -36,6 +36,8 @@ export function CaseActions(props: Props) {
   const [question, setQuestion] = useState("");
   const [reason, setReason] = useState("");
   const [allergyOk, setAllergyOk] = useState(false);
+  // Urgent and neurological cases default to sending the prescription right away.
+  const [sendRxNow, setSendRxNow] = useState(props.urgency === "red_flag" || props.urgency === "neuro");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -91,7 +93,9 @@ export function CaseActions(props: Props) {
                 <p>
                   <strong>Your approval:</strong>{" "}
                   {props.rxSignoff ? (
-                    `approved ${new Date(props.rxSignoff.at).toLocaleString()}`
+                    props.rxSignoff.urgent
+                      ? `sent right away as urgent when you signed (${new Date(props.rxSignoff.at).toLocaleString()})`
+                      : `approved ${new Date(props.rxSignoff.at).toLocaleString()}`
                   ) : (
                     <>
                       <span className="badge warn">Waiting for your end-of-day approval</span> <a href="/prescriptions">Review prescriptions</a>
@@ -174,6 +178,15 @@ export function CaseActions(props: Props) {
           </label>
         </div>
       )}
+      {prescription.trim() && (
+        <label className="check" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={sendRxNow} onChange={(e) => setSendRxNow(e.target.checked)} />
+          <span>
+            <strong>Urgent: send it now.</strong> Skips your end-of-day approval, so it goes to the pharmacy as soon as the
+            patient picks one. Leave unchecked to approve it with the rest tonight.
+          </span>
+        </label>
+      )}
       {safetyWarnings(prescription, props.patient).map((w) => (
         <div key={w} className="alert" style={{ background: "#fff8c5", color: "#7d4e00" }}>
           <strong>Check:</strong> {w}.
@@ -195,6 +208,7 @@ export function CaseActions(props: Props) {
               prescription: prescription.trim() || undefined,
               patientMessage,
               allergyAcknowledged: rxConflicts.length > 0 && allergyOk,
+              sendRxNow: Boolean(prescription.trim()) && sendRxNow,
               edited:
                 assessment !== props.defaults.assessment ||
                 plan !== props.defaults.plan ||
