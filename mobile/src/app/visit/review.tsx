@@ -2,7 +2,8 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { api, ApiError, type Sex } from "../../lib/api";
-import { Banner, Button, Card, Divider, H2, Header, P, Progress, Row, Screen, Segmented, colors, s } from "../../lib/ui";
+import { LEGAL_VERSION } from "../../lib/legal";
+import { Banner, Button, Card, Choice, Divider, H2, Header, P, Progress, Row, Screen, Segmented, colors, s } from "../../lib/ui";
 import { AddMediaButtons, MAX_PER_VISIT, PickedGrid, pickMedia } from "../../lib/media";
 import { useVisit } from "../../lib/visit";
 
@@ -18,6 +19,7 @@ export default function Review() {
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sex, setSex] = useState<Sex | null>(patient?.sex ?? null);
+  const [inTexas, setInTexas] = useState(false);
   if (!patient) return null;
   const needsSex = !patient.sex;
   const free = patient.freeVisitsLeft > 0;
@@ -32,14 +34,25 @@ export default function Review() {
   const submit = async () => {
     setBusy(true);
     setError(null);
-    try {
-      const c = await api.submit({
+    const send = () =>
+      api.submit({
         patientId: patient.id,
         chiefComplaint: draft.complaint,
         bodyArea: draft.bodyArea,
         answers: draft.answers,
         sex: sex ?? undefined,
+        inTexas,
       });
+    try {
+      let c;
+      try {
+        c = await send();
+      } catch (e) {
+        // The terms changed (or this test patient was reset) since they were accepted in this session: record it again.
+        if (!(e instanceof ApiError && e.code === "terms_required")) throw e;
+        await api.acceptTerms(patient.id, LEGAL_VERSION);
+        c = await send();
+      }
       if (c.status !== "referred") setPatient({ ...patient, sex, freeVisitsLeft: Math.max(0, patient.freeVisitsLeft - 1) });
       else if (sex !== patient.sex) setPatient({ ...patient, sex });
       // The visit is saved. Now send the photos and videos one at a time.
@@ -66,7 +79,7 @@ export default function Review() {
         <>
           {error && <Banner tone="danger">{error}</Banner>}
           {sending && <P muted small>{sending}</P>}
-          <Button title={free ? "Send to a doctor · Free" : "Send to a doctor · $15"} busy={busy} disabled={!sex} onPress={submit} />
+          <Button title={free ? "Send to a doctor · Free" : "Send to a doctor · $15"} busy={busy} disabled={!sex || !inTexas} onPress={submit} />
           <Button kind="ghost" title="Change my answers" onPress={() => router.back()} />
         </>
       }
@@ -100,6 +113,12 @@ export default function Review() {
         <PickedGrid items={media} onRemove={(i) => setDraft({ ...draft, media: media.filter((_, j) => j !== i) })} />
         <AddMediaButtons onPick={addMedia} room={MAX_PER_VISIT - media.length} busy={busy} />
       </Card>
+      <Choice
+        label="I am in Texas right now."
+        hint="Our doctors are licensed in Texas, so they can only see you while you are physically in Texas."
+        selected={inTexas}
+        onPress={() => setInTexas(!inTexas)}
+      />
 
       <Banner tone={free ? "ok" : "info"}>
         {free

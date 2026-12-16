@@ -5,6 +5,7 @@ import { allergyFamilies, prescriptionConflicts } from "@/lib/allergies";
 import { safetyWarnings } from "@/lib/interactions";
 import type { Case, DoctorResult, PatientProfile, PharmacyChoice } from "@/lib/types";
 import { PharmacyStatus } from "./PharmacyStatus";
+import { ATTESTATION, controlledSubstanceIn } from "@/lib/rules";
 
 // Prototype: acts as the launch ER doctor. Real app: the signed-in doctor.
 const DOCTOR_ID = "doc-er";
@@ -38,6 +39,7 @@ export function CaseActions(props: Props) {
   const [allergyOk, setAllergyOk] = useState(false);
   // Urgent and neurological cases default to sending the prescription right away.
   const [sendRxNow, setSendRxNow] = useState(props.urgency === "red_flag" || props.urgency === "neuro");
+  const [attested, setAttested] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -107,11 +109,28 @@ export function CaseActions(props: Props) {
             <p>
               <strong>Message to patient:</strong> {props.result.patientMessage}
             </p>
-            {props.result.pcpReportDue && (
-              <div className="alert info">
-                Report to the patient&apos;s primary care doctor due by {new Date(props.result.pcpReportDue).toLocaleString()} (Texas 72-hour rule).
-              </div>
+            {props.result.attestation && (
+              <p className="muted" style={{ fontSize: 13 }}>
+                <strong>Signed attestation:</strong> &ldquo;{props.result.attestation.text}&rdquo;
+                {props.result.aiDraftUsed && " AI drafted a summary for this case; the doctor reviewed and approved it."}
+              </p>
             )}
+            {props.result.pcpReportDue &&
+              (props.result.pcpReportSentAt ? (
+                <div className="alert info">
+                  Report sent to the patient&apos;s primary care doctor on {new Date(props.result.pcpReportSentAt).toLocaleString()}.
+                </div>
+              ) : (
+                <div className={`alert ${new Date(props.result.pcpReportDue) < new Date() ? "error" : "info"}`}>
+                  Report to the patient&apos;s primary care doctor due by {new Date(props.result.pcpReportDue).toLocaleString()} (Texas
+                  72-hour rule).
+                  <div className="actions" style={{ marginTop: 8 }}>
+                    <button disabled={busy} onClick={() => act({ kind: "pcp_report_sent" })}>
+                      Mark report sent
+                    </button>
+                  </div>
+                </div>
+              ))}
           </>
         ) : (
           <p className="muted">{props.referralReason ?? "Referred automatically by the falls and orthopedic rule."}</p>
@@ -140,6 +159,7 @@ export function CaseActions(props: Props) {
 
   const neuroNeedsVideo = props.urgency === "neuro" && props.status !== "video_requested";
   const rxConflicts = prescriptionConflicts(prescription, props.allergies);
+  const controlled = controlledSubstanceIn(prescription);
 
   return (
     <div>
@@ -187,6 +207,12 @@ export function CaseActions(props: Props) {
           </span>
         </label>
       )}
+      {controlled && (
+        <div className="alert error">
+          <strong>Controlled substance:</strong> {controlled} can&apos;t be prescribed through this service. Refer the patient for an
+          in-person visit instead.
+        </div>
+      )}
       {safetyWarnings(prescription, props.patient).map((w) => (
         <div key={w} className="alert" style={{ background: "#fff8c5", color: "#7d4e00" }}>
           <strong>Check:</strong> {w}.
@@ -195,10 +221,23 @@ export function CaseActions(props: Props) {
       <label>Message the patient will see</label>
       <textarea value={patientMessage} onChange={(e) => setPatientMessage(e.target.value)} />
 
+      <label className="check attest">
+        <input type="checkbox" checked={attested} onChange={(e) => setAttested(e.target.checked)} />
+        <span>{ATTESTATION}</span>
+      </label>
+
       <div className="actions">
         <button
           className="primary"
-          disabled={busy || neuroNeedsVideo || !assessment.trim() || !plan.trim() || (rxConflicts.length > 0 && !allergyOk)}
+          disabled={
+            busy ||
+            neuroNeedsVideo ||
+            !attested ||
+            Boolean(controlled) ||
+            !assessment.trim() ||
+            !plan.trim() ||
+            (rxConflicts.length > 0 && !allergyOk)
+          }
           title={neuroNeedsVideo ? "Neurological cases need a video visit or a referral" : undefined}
           onClick={() =>
             act({
@@ -209,6 +248,7 @@ export function CaseActions(props: Props) {
               patientMessage,
               allergyAcknowledged: rxConflicts.length > 0 && allergyOk,
               sendRxNow: Boolean(prescription.trim()) && sendRxNow,
+              attested,
               edited:
                 assessment !== props.defaults.assessment ||
                 plan !== props.defaults.plan ||

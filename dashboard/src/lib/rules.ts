@@ -236,3 +236,27 @@ export const OPEN_STATUSES = ["submitted", "in_review", "video_requested"] as co
 export function isOpen(c: Case): boolean {
   return (OPEN_STATUSES as readonly string[]).includes(c.status);
 }
+
+// Controlled substances (DEA schedules II to V) are never prescribed through this service, by any doctor.
+// Matched on generic and common brand names. The list errs on the side of blocking.
+const CONTROLLED_TERMS = [
+  "codeine", "hydrocodone", "oxycodone", "oxycontin", "percocet", "vicodin", "norco", "morphine", "hydromorphone",
+  "dilaudid", "fentanyl", "tramadol", "ultram", "tapentadol", "methadone", "buprenorphine", "suboxone", "meperidine",
+  "promethazine with codeine", "tussionex",
+  "alprazolam", "xanax", "lorazepam", "ativan", "diazepam", "valium", "clonazepam", "klonopin", "temazepam",
+  "zolpidem", "ambien", "eszopiclone", "lunesta", "zaleplon",
+  "amphetamine", "adderall", "methylphenidate", "ritalin", "concerta", "lisdexamfetamine", "vyvanse", "modafinil",
+  "phentermine", "carisoprodol", "soma", "pregabalin", "lyrica", "testosterone", "ketamine", "phenobarbital",
+  "butalbital", "fioricet", "lomotil", "diphenoxylate",
+];
+
+/** The controlled substance named in a prescription, if any. */
+export function controlledSubstanceIn(prescription: string): string | undefined {
+  const text = prescription.toLowerCase();
+  return CONTROLLED_TERMS.find((t) => new RegExp(`\\b${t.replace(/[-]/g, "\\W?")}\\b`).test(text));
+}
+
+
+/** What the doctor confirms with every signed result. Texas SB 1188 requires review of all AI-generated records. */
+export const ATTESTATION =
+  "I personally reviewed this patient's answers, history and any labs or photos, and I independently checked the AI draft. This assessment, plan and any prescription are my own medical judgment.";

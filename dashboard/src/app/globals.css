@@ -313,3 +313,11 @@ ul.meds li.conflict .med-name, ul.meds li.conflict > span:not(.muted) { text-dec
 .stat-k { font-size: 12px; color: var(--muted); font-weight: 600; }
 .stat-red { background: var(--red-soft); border-color: #ffd5d5; } .stat-red .stat-n { color: var(--red-ink); }
 .stat-blue { background: var(--accent-soft); border-color: #d6e0ff; } .stat-blue .stat-n { color: var(--accent-ink); }
+/* Doctor attestation and audit trail */
+.check.attest { margin: 14px 0 4px; padding: 10px 12px; border: 1px solid var(--line, #e3e6ea); border-radius: 10px; background: #f7f9fc; font-size: 13.5px; line-height: 1.45; align-items: flex-start; }
+.audit { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.audit li { display: grid; grid-template-columns: 110px 70px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line, #eef0f3); }
+.audit .when { color: var(--muted, #6b7280); }
+.audit .who { font-weight: 600; }
+details > summary { cursor: pointer; list-style: none; }
+details > summary::-webkit-details-marker { display: none; }

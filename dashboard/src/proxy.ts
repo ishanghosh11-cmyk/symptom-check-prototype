@@ -9,7 +9,7 @@ import { allow, clientIp, count } from "@/lib/rateLimit";
 //    checks the patient's own sign-in (src/lib/patientAuth.ts), so a patient only ever sees their own records.
 // Prototype only: swap the shared doctor password for real doctor accounts later.
 const PATIENT_API = [/^\/api\/session$/, /^\/api\/patients\//, /^\/api\/cases(\/|$)/, /^\/api\/intake\//];
-const OPEN_PAGES = [/^\/privacy(\/|$)/];
+const OPEN_PAGES = [/^\/privacy(\/|$)/, /^\/terms(\/|$)/];
 
 const WRONG_PASSWORD_LIMIT = 10;
 const WRONG_PASSWORD_WINDOW = 15 * 60_000;

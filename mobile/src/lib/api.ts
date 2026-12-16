@@ -24,6 +24,7 @@ export interface TestPatient {
   testScenario: string | null;
   freeVisitsLeft: number;
   historyComplete: boolean;
+  termsAccepted: boolean; // accepted the current terms, telehealth consent and AI notice
 }
 
 export interface HealthHistory {
@@ -205,11 +206,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ complaint, bodyArea }),
     }),
-  submit: (input: { patientId: string; chiefComplaint: string; bodyArea?: string; answers: { question: string; answer: string }[]; sex?: Sex }) =>
+  submit: (input: { patientId: string; chiefComplaint: string; bodyArea?: string; answers: { question: string; answer: string }[]; sex?: Sex; inTexas: boolean }) =>
     request<PatientCase>("/api/cases", { method: "POST", body: JSON.stringify(input) }),
   history: (patientId: string) => request<HealthHistory>(`/api/patients/${patientId}/history`),
   saveHistory: (patientId: string, h: Omit<HealthHistory, "missing">) =>
     request<HealthHistory>(`/api/patients/${patientId}/history`, { method: "PUT", body: JSON.stringify(h) }),
+  acceptTerms: (patientId: string, version: string) =>
+    request<{ ok: true }>(`/api/patients/${patientId}/consent`, { method: "POST", body: JSON.stringify({ version }) }),
   savePushToken: (patientId: string, token: string) =>
     request<{ ok: true }>(`/api/patients/${patientId}/push-token`, { method: "POST", body: JSON.stringify({ token }) }),
   getCase: (id: string) => request<PatientCase>(`/api/cases/${id}`),

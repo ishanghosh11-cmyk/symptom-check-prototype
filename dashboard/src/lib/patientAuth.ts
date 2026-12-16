@@ -5,6 +5,7 @@
 // Prototype only: a real launch replaces codes with proper patient accounts (email or phone verification).
 import { createHmac, timingSafeEqual } from "crypto";
 import { CaseError } from "./cases";
+import { LEGAL_VERSION } from "./legal";
 import { FREE_VISITS, historyCompleteForPrescribing } from "./rules";
 import { readDb } from "./store";
 import type { Case, Db, PatientProfile } from "./types";
@@ -78,5 +79,6 @@ export function patientSummary(p: PatientProfile) {
     testScenario: p.testScenario ?? null,
     freeVisitsLeft: Math.max(0, FREE_VISITS - p.freeVisitsUsed),
     historyComplete: historyCompleteForPrescribing(p),
+    termsAccepted: p.legalAcceptance?.version === LEGAL_VERSION, // current terms, telehealth consent and AI notice
   };
 }

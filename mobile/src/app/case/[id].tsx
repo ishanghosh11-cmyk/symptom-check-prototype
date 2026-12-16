@@ -2,6 +2,7 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Linking, Modal, Platform, Pressable, Text, View } from "react-native";
 import { api, type PatientCase, type PickedMedia } from "../../lib/api";
+import { TMB_COMPLAINT_NOTICE } from "../../lib/legal";
 import { AddMediaButtons, MAX_PER_VISIT, PickedGrid, SavedGrid, pickMedia } from "../../lib/media";
 import { rxStatus } from "../../lib/rx";
 import { statusLabel, statusShort, statusTone } from "../../lib/status";
@@ -128,7 +129,9 @@ export default function CaseScreen() {
           </View>
         )}
       </Card>,
-      <Banner key="worse" tone="warn">Get seen in person or call 911 if you get worse, have trouble breathing, or develop new symptoms.</Banner>,
+      <Banner key="worse" tone="warn" title="Follow-up and when to get help">
+        Follow your doctor&apos;s plan above. If you are not better in the time your doctor gave, start a new visit or see your primary care doctor. Get seen in person or call 911 if you get worse, have trouble breathing, or develop new symptoms.
+      </Banner>,
     );
 
   if (c.status === "referred")
@@ -343,6 +346,12 @@ export default function CaseScreen() {
 
       {error && <Banner tone="danger">{error}</Banner>}
       {canEnd && <Button kind="secondary" title="End visit" onPress={() => setConfirmEnd(true)} />}
+      {(c.status === "approved" || c.status === "referred") && (
+        <View style={{ gap: 6 }}>
+          <P muted small>An AI tool helped your doctor prepare this visit. Your doctor reviewed everything and made every decision.</P>
+          <P muted small>{TMB_COMPLAINT_NOTICE}</P>
+        </View>
+      )}
     </Screen>
   );
 }

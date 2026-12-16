@@ -11,11 +11,30 @@ import { PreviousVisits } from "@/components/PreviousVisits";
 import { Tabs, type Tab } from "@/components/Tabs";
 import { ageOf, historyCompleteForPrescribing, missingHistory } from "@/lib/rules";
 import { ensureDraft, followUpOpen } from "@/lib/cases";
+import { trailFor } from "@/lib/case-trail";
 import { prescriptionConflicts } from "@/lib/allergies";
 import { safetyWarnings } from "@/lib/interactions";
 import { readDb } from "@/lib/store";
 
 const label = (u: string) => ({ neuro: "Neuro", red_flag: "Urgent", watch: "Watch", routine: "Routine" })[u] ?? u;
+const AUDIT_LABEL: Record<string, string> = {
+  "case.created": "Visit sent",
+  "case.auto_referred": "Referred out automatically",
+  "ai.drafted": "AI draft written",
+  "patient.answered": "Patient answered",
+  "patient.follow_up": "Patient follow-up question",
+  "patient.closed_visit": "Patient closed the visit",
+  "doctor.open": "Doctor opened the case",
+  "doctor.approve": "Doctor signed and sent",
+  "doctor.ask": "Doctor asked",
+  "doctor.refer": "Doctor referred out",
+  "doctor.video": "Video visit started",
+  "doctor.order_labs": "Labs ordered",
+  "doctor.lab_results": "Lab results entered",
+  "doctor.reply_followup": "Doctor replied",
+  "doctor.set_priority": "Priority changed",
+  "doctor.pcp_report_sent": "PCP report sent",
+};
 const LIKELY = { high: 90, medium: 55, low: 20 } as const;
 
 function Tags({ items, empty, cls }: { items: string[]; empty: ReactNode; cls?: string }) {
@@ -128,6 +147,7 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
       count: c.followUps?.length ?? 0,
       content: <FollowUps caseId={c.id} followUps={c.followUps ?? []} open={followUpOpen(c)} closedAt={c.patientClosedAt} />,
     });
+  const trail = trailFor(db, c.id).reverse();
 
   // Abnormal labs are shown as compact chips; the rest of the AI's notes as a list.
   const abnormal = (c.labs ?? []).flatMap((l) => (l.results ?? []).filter((r) => r.flag !== "normal"));
@@ -160,6 +180,16 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
               <span className="badge">{SPECIALTY_LABEL[c.specialty]}</span>
               <span className="badge">{c.fee === 0 ? "Free visit" : `$${c.fee} visit`}</span>
               {c.visitType === "video" && <span className="badge neuro">Video visit</span>}
+              {c.locationConfirmed && (
+                <span className="badge" title={`Confirmed ${new Date(c.locationConfirmed.at).toLocaleString()}`}>
+                  In Texas: confirmed
+                </span>
+              )}
+              {c.legalVersion && (
+                <span className="badge" title="Terms, telehealth consent and AI disclosure the patient accepted">
+                  Consent v{c.legalVersion}
+                </span>
+              )}
               {c.lastNotice && (
                 <span
                   className={`badge dot ${c.lastNotice.result === "sent" ? "ok" : c.lastNotice.result === "no_phone" ? "warn" : "red"}`}
@@ -277,6 +307,33 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
               pendingQuestion={c.pendingQuestion}
               referralReason={c.referralReason}
             />
+          </section>
+
+          <section className="card">
+            <details>
+              <summary>
+                <h3 style={{ display: "inline" }}>Audit trail</h3>{" "}
+                <span className="muted" style={{ fontSize: 13 }}>
+                  · {trail.length} {trail.length === 1 ? "entry" : "entries"}, permanent record
+                </span>
+              </summary>
+              {trail.length === 0 ? (
+                <p className="muted">No recorded actions yet. Sample cases start their trail when you act on them.</p>
+              ) : (
+                <ol className="audit">
+                  {trail.map((e) => (
+                    <li key={e.id}>
+                      <span className="when">{new Date(e.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+                      <span className="who">{e.actor.name ?? (e.actor.kind === "system" ? (e.actor.id === "ai" ? "AI" : "Rules") : "Patient")}</span>
+                      <span className="what">
+                        {AUDIT_LABEL[e.action] ?? e.action}
+                        {e.detail && <span className="muted"> · {e.detail}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </details>
           </section>
         </div>
 

@@ -12,9 +12,13 @@ import {
   urgencyFor,
   screenMessage,
   isMoreUrgent,
+  controlledSubstanceIn,
+  ATTESTATION,
 } from "./rules";
 import { newId, readDb, updateDb } from "./store";
 import { prescriptionConflicts } from "./allergies";
+import { record as audit } from "./case-trail";
+import { LEGAL_VERSION } from "./legal";
 import { LAB_NAME } from "./labs";
 import { PUSH_MESSAGES, sendPush } from "./push";
 import { choiceFor, pharmacyById } from "./pharmacies";
@@ -36,6 +40,7 @@ export interface NewCaseInput {
   bodyArea?: string;
   answers: { question: string; answer: string }[];
   sex?: Sex; // sent when the patient adds it on this visit
+  inTexas?: boolean; // patient confirms they are physically in Texas right now
 }
 
 function startOfToday(): Date {
@@ -57,6 +62,13 @@ export async function createCase(input: NewCaseInput): Promise<Case> {
     }
     if (!LAUNCH_STATES.includes(patient.state)) {
       throw new CaseError("We can only see patients in Texas right now.", 400, "state_not_supported");
+    }
+    if (patient.legalAcceptance?.version !== LEGAL_VERSION) {
+      throw new CaseError("Please review and accept the updated terms, telehealth consent and AI notice first.", 409, "terms_required");
+    }
+    // The doctor's Texas license only covers patients who are physically in Texas during the visit.
+    if (input.inTexas !== true) {
+      throw new CaseError("Please confirm you are in Texas right now. Our doctors can only see patients located in Texas.", 400, "location_required");
     }
 
     const urgency = urgencyFor(input.chiefComplaint, answers);
@@ -84,11 +96,16 @@ export async function createCase(input: NewCaseInput): Promise<Case> {
       referralReason: orthopedic
         ? "Falls and bone, joint or muscle problems need an in-person exam. Please visit urgent care or your doctor today. If you can't move or bear weight, or the pain is severe, go to the ER."
         : undefined,
+      locationConfirmed: { state: "TX", at: now },
+      legalVersion: LEGAL_VERSION,
       createdAt: now,
       updatedAt: now,
     };
     if (!orthopedic) patient.freeVisitsUsed += 1;
     db.cases.push(created);
+    const actor = { kind: "patient" as const, id: patient.id, name: patient.name };
+    audit(db, { actor, caseId: created.id, patientId: patient.id, action: "case.created", detail: `Confirmed in Texas. Terms version ${LEGAL_VERSION}.`, at: now });
+    if (orthopedic) audit(db, { actor: { kind: "system", id: "rules" }, caseId: created.id, patientId: patient.id, action: "case.auto_referred", detail: "Falls and orthopedic rule", at: now });
     return created;
   });
 
@@ -102,6 +119,7 @@ export async function createCase(input: NewCaseInput): Promise<Case> {
     const saved = db2.cases.find((x) => x.id === c.id)!;
     saved.aiDraft = draft;
     saved.updatedAt = new Date().toISOString();
+    audit(db2, { actor: { kind: "system", id: "ai" }, caseId: saved.id, patientId: saved.patientId, action: "ai.drafted", detail: `${draft.source} ${draft.model}, prompt ${draft.promptVersion}` });
     return saved;
   });
 }
@@ -131,6 +149,7 @@ export async function patientAnswers(caseId: string, answer: string): Promise<Ca
     c.returnedToTopAt = now; // back to the top of the queue, not the back of the line
     c.aiDraft = undefined; // the AI draft is rebuilt with the new answer when the doctor next views the case
     c.updatedAt = now;
+    audit(db, { actor: { kind: "patient", id: c.patientId }, caseId: c.id, patientId: c.patientId, action: "patient.answered", at: now });
     return c;
   });
 }
@@ -157,6 +176,7 @@ export async function patientFollowUp(caseId: string, text: string): Promise<Cas
     c.followUps = [...(c.followUps ?? []), { from: "patient", text, at: now, ...(urgent ? { urgent } : {}) }];
     if (screen.term) escalate(c, screen.urgency, `Follow-up question mentions "${screen.term}"`, now);
     c.updatedAt = now;
+    audit(db, { actor: { kind: "patient", id: c.patientId }, caseId: c.id, patientId: c.patientId, action: "patient.follow_up", at: now });
     return c;
   });
 }
@@ -171,6 +191,7 @@ export async function patientCloses(caseId: string): Promise<Case> {
     const now = new Date().toISOString();
     c.patientClosedAt ??= now;
     c.updatedAt = now;
+    audit(db, { actor: { kind: "patient", id: c.patientId }, caseId: c.id, patientId: c.patientId, action: "patient.closed_visit", at: now });
     return c;
   });
 }
@@ -243,6 +264,7 @@ export type DoctorAction =
       edited: boolean;
       allergyAcknowledged?: boolean; // doctor saw the allergy warning and prescribes anyway
       sendRxNow?: boolean; // urgent: skip the end-of-day approval and send the prescription right away
+      attested?: boolean; // doctor confirms the independent-review statement (ATTESTATION)
     }
   | { kind: "ask"; question: string }
   | { kind: "refer"; reason: string }
@@ -250,7 +272,8 @@ export type DoctorAction =
   | { kind: "order_labs"; tests: string[]; instructions?: string }
   | { kind: "lab_results"; labId?: string; tests?: string[]; results: LabResult[] }
   | { kind: "reply_followup"; text: string }
-  | { kind: "set_priority"; urgency: Urgency; reason: string };
+  | { kind: "set_priority"; urgency: Urgency; reason: string }
+  | { kind: "pcp_report_sent" };
 
 function isOpenStatus(s: Case["status"]): boolean {
   return s === "submitted" || s === "in_review" || s === "video_requested";
@@ -301,6 +324,7 @@ function doctorActInDb(
     }
     const now = new Date().toISOString();
     c.updatedAt = now;
+    let detail: string | undefined;
 
     switch (action.kind) {
       case "open":
@@ -402,12 +426,29 @@ function doctorActInDb(
         c.followUps = [...(c.followUps ?? []), { from: "doctor", text: action.text.trim(), at: now, doctorName: doctor.name }];
         break;
       }
+      case "pcp_report_sent": {
+        if (!c.result?.pcpReportDue) throw new CaseError("No primary care report is due on this case.", 409, "no_pcp_report");
+        c.result.pcpReportSentAt ??= now;
+        detail = c.result.pcpReportSentAt > c.result.pcpReportDue ? "Sent after the 72-hour deadline" : "Sent within 72 hours";
+        break;
+      }
       case "approve": {
+        if (!action.attested) {
+          throw new CaseError("Confirm that you independently reviewed this case before signing.", 400, "attestation_required");
+        }
         if (c.urgency === "neuro" && !c.videoStartedAt) {
           throw new CaseError("Neurological cases need a video visit or a referral, not a text result.", 409, "neuro_needs_video");
         }
         if (action.prescription && !historyCompleteForPrescribing(patient)) {
           throw new CaseError("Prescribing needs the patient's full medical and prescription history on file.", 409, "history_incomplete");
+        }
+        const controlled = action.prescription ? controlledSubstanceIn(action.prescription) : undefined;
+        if (controlled) {
+          throw new CaseError(
+            `"${controlled}" is a controlled substance. This service never prescribes controlled substances. Refer the patient for an in-person visit instead.`,
+            409,
+            "controlled_substance",
+          );
         }
         const conflicts = action.prescription ? prescriptionConflicts(action.prescription, patient.allergies) : [];
         if (conflicts.length && !action.allergyAcknowledged) {
@@ -429,15 +470,67 @@ function doctorActInDb(
           signedAt: now,
           pcpReportDue:
             patient.pcpShareConsent && patient.pcpName ? new Date(Date.now() + 72 * 3600_000).toISOString() : undefined,
+          aiDraftUsed: Boolean(c.aiDraft),
+          attestation: { text: ATTESTATION, at: now },
         };
         // A prescription goes to the patient's usual pharmacy if they saved one; otherwise they choose in the app.
         const usual = action.prescription ? pharmacyById(patient.preferredPharmacyId) : undefined;
         c.pharmacy = usual ? choiceFor(usual, "usual_pharmacy", now) : undefined;
         c.rxSignoff = action.prescription && action.sendRxNow ? { doctorName: doctor.name, at: now, urgent: true } : undefined;
+        detail = [
+          action.edited ? "Edited the AI draft" : "Approved the AI draft as written",
+          action.prescription ? `Prescription: ${action.prescription}` : undefined,
+          action.allergyAcknowledged ? "Allergy warning acknowledged" : undefined,
+          "Independent review attested",
+        ]
+          .filter(Boolean)
+          .join(". ");
         break;
       }
     }
+    if (action.kind !== "open" || c.status === "in_review") {
+      audit(db, {
+        actor: { kind: "doctor", id: doctor.id, name: doctor.name },
+        caseId: c.id,
+        patientId: c.patientId,
+        action: `doctor.${action.kind}`,
+        detail: detail ?? auditDetail(action),
+        at: now,
+      });
+    }
     return c;
+  });
+}
+
+function auditDetail(action: DoctorAction): string | undefined {
+  switch (action.kind) {
+    case "ask":
+      return action.question;
+    case "refer":
+      return action.reason;
+    case "order_labs":
+      return action.tests.join(", ");
+    case "lab_results":
+      return `${action.results.length} results entered`;
+    case "set_priority":
+      return `${action.urgency}: ${action.reason}`;
+    case "reply_followup":
+      return action.text.slice(0, 140);
+    default:
+      return undefined;
+  }
+}
+
+/** Patient accepts the current terms, telehealth consent, AI disclosure and complaint notice. */
+export async function acceptLegal(patientId: string, version: string): Promise<void> {
+  if (version !== LEGAL_VERSION) throw new CaseError("Those terms are out of date. Please reload the app.", 409, "stale_terms");
+  await updateDb((db) => {
+    const p = db.patients.find((x) => x.id === patientId);
+    if (!p) throw new CaseError("Unknown patient", 404, "unknown_patient");
+    if (p.legalAcceptance?.version === version) return;
+    const now = new Date().toISOString();
+    p.legalAcceptance = { version, acceptedAt: now };
+    audit(db, { actor: { kind: "patient", id: p.id, name: p.name }, patientId: p.id, action: "patient.accepted_terms", detail: `Version ${version}`, at: now });
   });
 }
 

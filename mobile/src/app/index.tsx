@@ -1,7 +1,8 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { ApiError } from "../lib/api";
+import { api, ApiError } from "../lib/api";
+import { LEGAL_DOCS, LEGAL_VERSION } from "../lib/legal";
 import { askNotificationPermission } from "../lib/notify";
 import { Avatar, Banner, Button, Card, Choice, Eyebrow, Field, Grid, H1, P, PressableCard, SectionTitle, Screen, colors, initials, useLayout } from "../lib/ui";
 import { useVisit } from "../lib/visit";
@@ -20,6 +21,8 @@ export default function Welcome() {
   const [error, setError] = useState<string | null>(null);
 
   const enter = (patientId: string) => {
+    // Record on the server what this patient agreed to, with the version and time. Sending a visit checks it too.
+    void api.acceptTerms(patientId, LEGAL_VERSION).catch(() => undefined);
     void askNotificationPermission(patientId); // so we can tell them the moment the doctor replies
     router.replace("/home");
   };
@@ -64,17 +67,31 @@ export default function Welcome() {
       </Banner>
 
       {consent ? (
-        <Banner tone="ok">You agreed to the terms and Privacy Policy. Sign in below.</Banner>
+        <Banner tone="ok">You agreed to the terms, telehealth consent, AI notice and Privacy Policy. Sign in below.</Banner>
       ) : (
-        <Choice
-          label="I understand a doctor reviews my visit, AI helps organize my answers, and this is not for emergencies. I have read the Privacy Policy."
-          selected={consent}
-          onPress={() => setConsent(true)}
-        />
+        <Card>
+          <SectionTitle>Before your first visit</SectionTitle>
+          {LEGAL_DOCS.map((d) => (
+            <View key={d.id} style={{ gap: 2 }}>
+              <Text style={{ fontSize: 15, fontWeight: "700", color: colors.ink }}>{d.title}</Text>
+              <P muted small>{d.short}</P>
+            </View>
+          ))}
+          <Choice
+            label="I am 18 or older. I agree to the Terms of Use and Telehealth Consent. I understand an AI tool helps the doctor, and a licensed Texas doctor reviews and decides everything. I have read the Privacy Policy."
+            selected={consent}
+            onPress={() => setConsent(true)}
+          />
+        </Card>
       )}
-      <Pressable accessibilityRole="link" onPress={() => router.push("/privacy")} hitSlop={8} style={{ alignSelf: "flex-start" }}>
-        <Text style={{ color: colors.accent, fontWeight: "600", fontSize: 15 }}>Read the Privacy Policy ›</Text>
-      </Pressable>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18 }}>
+        <Pressable accessibilityRole="link" onPress={() => router.push("/terms")} hitSlop={8}>
+          <Text style={{ color: colors.accent, fontWeight: "600", fontSize: 15 }}>Read the terms and consent ›</Text>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => router.push("/privacy")} hitSlop={8}>
+          <Text style={{ color: colors.accent, fontWeight: "600", fontSize: 15 }}>Read the Privacy Policy ›</Text>
+        </Pressable>
+      </View>
 
       <Banner tone="warn">Prototype: made-up patients only. Do not enter real health information.</Banner>
 

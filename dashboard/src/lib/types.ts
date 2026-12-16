@@ -39,6 +39,8 @@ export interface PatientProfile {
   preferredPharmacyId?: string; // the patient's usual pharmacy; new prescriptions go here unless they pick another
   testScenario?: string; // prototype only: which queue category this test patient demonstrates
   accessCode?: string; // private sign-in code for the phone app; making a new one signs the old phones out
+  // Terms, telehealth consent, AI disclosure and complaint notice (legal.ts). A new version asks again.
+  legalAcceptance?: { version: string; acceptedAt: string };
 }
 
 export interface Doctor {
@@ -157,6 +159,9 @@ export interface DoctorResult {
   patientMessage: string;
   signedAt: string;
   pcpReportDue?: string; // Texas: report to the primary care doctor within 72 hours, with consent
+  pcpReportSentAt?: string;
+  aiDraftUsed?: boolean; // an AI draft was on the case when the doctor signed (SB 1188 / TRAIGA record)
+  attestation?: { text: string; at: string }; // the doctor's independent-review statement
 }
 
 /** A photo or video the patient added to a visit (e.g. a rash). The file itself lives in DATA_DIR/uploads. */
@@ -200,8 +205,23 @@ export interface Case {
   priorityChange?: { from: Urgency; to: Urgency; reason: string; by: string; at: string };
   // Receipt for the last phone notification sent to the patient about this case.
   lastNotice?: { title: string; at: string; result: "sent" | "no_phone" | "failed"; phones: number };
+  // The patient confirmed they were physically in Texas when they started this visit.
+  locationConfirmed?: { state: string; at: string };
+  // Version of the patient agreements in force when the visit was sent.
+  legalVersion?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Append-only record of who did what. Never edited or deleted. */
+export interface AuditEntry {
+  id: string;
+  at: string;
+  actor: { kind: "patient" | "doctor" | "system"; id: string; name?: string };
+  caseId?: string;
+  patientId?: string;
+  action: string; // e.g. "case.created", "doctor.approve", "patient.accepted_terms"
+  detail?: string;
 }
 
 export interface Db {
@@ -209,4 +229,5 @@ export interface Db {
   doctors: Doctor[];
   cases: Case[];
   authSecret?: string; // random key that signs patient sign-ins; made on first start, never sent anywhere
+  audit?: AuditEntry[];
 }

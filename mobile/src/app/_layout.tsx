@@ -30,6 +30,7 @@ export default function RootLayout() {
         <Stack.Screen name="pharmacy/[caseId]" options={{ title: "Pharmacy" }} />
         <Stack.Screen name="history" options={{ title: "Health history" }} />
         <Stack.Screen name="privacy" options={{ title: "Privacy" }} />
+        <Stack.Screen name="terms" options={{ title: "Terms and consent" }} />
       </Stack>
       <UpdateWatcher />
     </VisitProvider>

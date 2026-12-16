@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </header>
         <main className="page">{children}</main>
         <footer className="page muted" style={{ fontSize: 13 }}>
-          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/privacy">Privacy Policy</Link> · <Link href="/terms">Terms, telehealth consent and AI notice</Link>
         </footer>
       </body>
     </html>
