@@ -15,6 +15,8 @@ import { trailFor } from "@/lib/case-trail";
 import { prescriptionConflicts } from "@/lib/allergies";
 import { safetyWarnings } from "@/lib/interactions";
 import { readDb } from "@/lib/store";
+import { currentStaff, logRecordView } from "@/lib/staffSession";
+import { isNewVisit, loadOf } from "@/lib/caseload";
 
 const label = (u: string) => ({ neuro: "Neuro", red_flag: "Urgent", watch: "Watch", routine: "Routine" })[u] ?? u;
 const AUDIT_LABEL: Record<string, string> = {
@@ -34,6 +36,10 @@ const AUDIT_LABEL: Record<string, string> = {
   "doctor.reply_followup": "Doctor replied",
   "doctor.set_priority": "Priority changed",
   "doctor.pcp_report_sent": "PCP report sent",
+  "doctor.lab_reviewed": "Lab results reviewed",
+  "doctor.rx_signoff": "Prescription approved for sending",
+  "patient.accepted_terms": "Patient accepted the terms",
+  "patient.accepted_ai_disclosure": "Patient accepted the AI disclosure",
 };
 const LIKELY = { high: 90, medium: 55, low: 20 } as const;
 
@@ -59,6 +65,9 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
   const c = db.cases.find((x) => x.id === id);
   if (!c) notFound();
   const p = db.patients.find((x) => x.id === c.patientId)!;
+  const me = await currentStaff();
+  await logRecordView("opened a visit", { caseId: c.id, patientId: p.id });
+  const load = me?.doctor ? loadOf(db, me.doctor) : undefined;
   const d = c.aiDraft;
   const historyOk = historyCompleteForPrescribing(p);
   const missing = missingHistory(p);
@@ -165,7 +174,8 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
           <div className="title">
             <h1 style={{ margin: 0 }}>{p.name}</h1>
             <div className="sub">
-              {ageOf(p)} years · {p.sex ?? "sex not given"} · {p.state}
+              {ageOf(p)} years · Biological sex at birth: {p.sex ?? "not given"}
+              {p.genderIdentity ? ` · Gender identity: ${p.genderIdentity}` : ""} · {p.state}
             </div>
             <div className="chips">
               <UrgencyBadge c={c} /> <StatusBadge c={c} />
@@ -286,6 +296,13 @@ async function CaseView({ params }: { params: Promise<{ id: string }> }) {
 
           <section className="card" style={{ borderTop: "3px solid var(--accent)" }}>
             <h3>Your decision</h3>
+            {load && !load.takingNew && isNewVisit(c) && (
+              <div className="alert warn">
+                {load.paused
+                  ? "Your queue is paused, so you can read this visit but not take it. Resume your queue on the main page to take it."
+                  : `You've finished ${load.done} visits today, your daily cap of ${load.cap}. You can read this visit, but leave it for another doctor or raise your cap on the main page.`}
+              </div>
+            )}
             <CaseActions
               caseId={c.id}
               status={c.status}

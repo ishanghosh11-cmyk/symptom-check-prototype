@@ -5,7 +5,9 @@ import { SPECIALTY_LABEL, StatusBadge, URGENCY, initials, waitText } from "@/com
 import { ResetButton } from "@/components/ResetButton";
 import { ageOf, countsTowardDailyLimit, DAILY_CASE_LIMIT, isOpen, sortQueue } from "@/lib/rules";
 import { awaitingFollowUpReply, followUpOpen } from "@/lib/cases";
-import { readDb } from "@/lib/store";
+import { currentStaff } from "@/lib/staffSession";
+import { loadOf, MAX_DAILY_CAP } from "@/lib/caseload";
+import { QueueControls } from "@/components/QueueControls";
 import type { Case } from "@/lib/types";
 
 /** Any unanswered patient follow-up that tripped an urgent rule, not just the latest one. */
@@ -19,7 +21,10 @@ const LEVELS = ["neuro", "red_flag", "watch", "routine"] as const;
 
 async function Queue() {
   await connection(); // always read fresh data at request time
-  const db = await readDb();
+  const staff = await currentStaff();
+  if (!staff?.doctor) return <p>Only doctor accounts see the patient queue.</p>;
+  const { db } = staff;
+  const load = loadOf(db, staff.doctor);
   const patients = new Map(db.patients.map((p) => [p.id, p]));
   const queue = sortQueue(db.cases.filter(isOpen));
   const waiting = db.cases.filter((c) => c.status === "needs_info" || c.status === "awaiting_labs");
@@ -33,13 +38,16 @@ async function Queue() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const todayCount = db.cases.filter((c) => countsTowardDailyLimit(c, today)).length;
-  const next = queue[0]; // the queue is already sorted: neuro, urgent, patients who answered you, then longest wait
+  // The queue is already sorted: neuro, urgent, patients who answered you, then longest wait. A paused doctor or
+  // one at their daily cap only gets visits they already started (a patient answered their question).
+  const next = load.takingNew ? queue[0] : queue.find((c) => c.returnedToTopAt);
   const nextPatient = next ? patients.get(next.patientId) : undefined;
   const urgentCount = queue.filter((c) => c.urgency === "neuro" || c.urgency === "red_flag").length;
 
   return (
     <>
       {/* ---- At a glance: who's next, and how the day is going ---- */}
+      <QueueControls paused={load.paused} done={load.done} cap={load.cap} max={MAX_DAILY_CAP} />
       <div className="glance">
         {next ? (
           <Link href={`/cases/${next.id}`} className={`next-up next-${next.urgency}`}>
@@ -51,7 +59,7 @@ async function Queue() {
               <span className="next-name">
                 {nextPatient!.name}{" "}
                 <span className="muted">
-                  · {ageOf(nextPatient!)} y{nextPatient!.sex ? ` · ${nextPatient!.sex}` : ""}
+                  · {ageOf(nextPatient!)} y{nextPatient!.sex ? ` · ${nextPatient!.sex} at birth` : ""}
                 </span>
               </span>
               <span className="next-text">{next.chiefComplaint}</span>
@@ -61,8 +69,10 @@ async function Queue() {
         ) : (
           <div className="next-up next-empty">
             <span className="next-body">
-              <span className="next-name">All caught up</span>
-              <span className="next-text muted">No patients waiting for you right now.</span>
+              <span className="next-name">{load.takingNew ? "All caught up" : load.paused ? "Queue paused" : "Daily cap reached"}</span>
+              <span className="next-text muted">
+                {load.takingNew ? "No patients waiting for you right now." : "You're not taking new visits. Visits you started still come back to you."}
+              </span>
             </span>
           </div>
         )}

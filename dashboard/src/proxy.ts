@@ -1,18 +1,26 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { allow, clientIp, count } from "@/lib/rateLimit";
+import { accountForSession, cookieValue, SESSION_COOKIE, who } from "@/lib/accounts";
+import { appendChained } from "@/lib/chainlog";
+import { clientIp } from "@/lib/rateLimit";
+import { hostingRegionProblem } from "@/lib/region";
+import { readDb } from "@/lib/store";
 
-// Two locks in front of everything:
-// 1. The doctor side (every page and doctor API) needs DASHBOARD_PASSWORD when it's set on the host. On your
-//    own computer (no password set) nothing changes. Too many wrong passwords from one address get blocked.
-// 2. The patient API skips the doctor password, because the phone has none. Instead every patient route
-//    checks the patient's own sign-in (src/lib/patientAuth.ts), so a patient only ever sees their own records.
-// Prototype only: swap the shared doctor password for real doctor accounts later.
+// Locks in front of everything:
+// 1. US-only: nothing runs if the host is outside the United States (region.ts).
+// 2. The doctor side (every page and doctor API) needs a signed-in doctor or staff account with MFA
+//    (accounts.ts). Staff accounts (founder, support) can't open patient records; only admins see the Team page
+//    and the logs.
+// 3. The patient API skips that sign-in, because the phone has none. Instead every patient route checks the
+//    patient's own sign-in (src/lib/patientAuth.ts), so a patient only ever sees their own records.
+// 4. Every page and record a doctor or staff member opens is written to the write-once access log.
 const PATIENT_API = [/^\/api\/session$/, /^\/api\/patients\//, /^\/api\/cases(\/|$)/, /^\/api\/intake\//];
-const OPEN_PAGES = [/^\/privacy(\/|$)/, /^\/terms(\/|$)/];
-
-const WRONG_PASSWORD_LIMIT = 10;
-const WRONG_PASSWORD_WINDOW = 15 * 60_000;
+const OPEN_PAGES = [/^\/privacy(\/|$)/, /^\/terms(\/|$)/, /^\/login(\/|$)/, /^\/api\/staff\/(login|mfa|setup|logout)$/];
+// Patient records and clinical actions: doctors only.
+const CLINICAL = [/^\/$/, /^\/cases(\/|$)/, /^\/patients(\/|$)/, /^\/prescriptions(\/|$)/, /^\/labs(\/|$)/, /^\/api\/doctor\//, /^\/api\/labs\//, /^\/api\/changes$/, /^\/api\/reset$/];
+const ADMIN = [/^\/team(\/|$)/, /^\/activity(\/|$)/, /^\/api\/staff\/accounts/];
+// Not worth a line in the access log (the dashboard checks these every few seconds).
+const QUIET = [/^\/api\/changes$/, /^\/api\/staff\/me$/];
 
 // Websites allowed to call the patient API from a browser (the phone app itself isn't a website and doesn't
 // need this). Local addresses are for running the app in a browser on your own computer. Add others, comma
@@ -41,43 +49,61 @@ function withCors(res: NextResponse, request: NextRequest): NextResponse {
   return res;
 }
 
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+// The same person opening the same page within a minute (page refreshes, live updates) is logged once.
+const recent = new Map<string, number>();
+function logAccess(entry: { who: string; accountId: string; method: string; path: string; ip: string }) {
+  const key = `${entry.accountId} ${entry.method} ${entry.path}`;
+  const now = Date.now();
+  if (entry.method === "GET" && now - (recent.get(key) ?? 0) < 60_000) return;
+  recent.set(key, now);
+  if (recent.size > 5000) for (const [k, t] of recent) if (now - t > 60_000) recent.delete(k);
+  const caseId = entry.path.match(/\/cases\/([^/]+)/)?.[1];
+  const patientId = entry.path.match(/\/patients\/([^/]+)/)?.[1];
+  void appendChained("access.log", {
+    who: entry.who,
+    what: entry.method === "GET" ? "opened a file" : `${entry.method} request`,
+    path: entry.path,
+    ...(caseId ? { caseId } : {}),
+    ...(patientId ? { patientId } : {}),
+    ip: entry.ip,
+  });
 }
 
-export function proxy(request: NextRequest) {
+const deny = (request: NextRequest, status: number, error: string, page: string) =>
+  request.nextUrl.pathname.startsWith("/api/")
+    ? NextResponse.json({ error, code: status === 401 ? "staff_sign_in_required" : "forbidden" }, { status })
+    : NextResponse.redirect(new URL(page, request.url));
+
+export async function proxy(request: NextRequest) {
   if (request.method === "OPTIONS") return withCors(new NextResponse(null, { status: 204 }), request);
 
+  const region = hostingRegionProblem();
+  if (region) return new NextResponse(region, { status: 503 });
+
   const path = request.nextUrl.pathname;
-  const password = process.env.DASHBOARD_PASSWORD;
-  if (!password || PATIENT_API.some((r) => r.test(path)) || OPEN_PAGES.some((r) => r.test(path))) {
+  if (PATIENT_API.some((r) => r.test(path)) || OPEN_PAGES.some((r) => r.test(path))) {
     return withCors(NextResponse.next(), request);
   }
 
-  const ip = clientIp(request);
-  const key = `doctor-password:${ip}`;
-  if (count(key, WRONG_PASSWORD_WINDOW) >= WRONG_PASSWORD_LIMIT) {
-    return new NextResponse("Too many wrong passwords. Wait 15 minutes and try again.", { status: 429 });
+  const db = await readDb();
+  const account = accountForSession(db, cookieValue(request, SESSION_COOKIE));
+  if (!account) {
+    const next = path === "/" ? "" : `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
+    return deny(request, 401, "Please sign in again.", `/login${next}`);
   }
-
-  const header = request.headers.get("authorization") ?? "";
-  if (header.startsWith("Basic ")) {
-    try {
-      const decoded = atob(header.slice(6));
-      const given = decoded.slice(decoded.indexOf(":") + 1);
-      if (timingSafeEqual(given, password)) return NextResponse.next();
-      allow(key, Infinity, WRONG_PASSWORD_WINDOW); // count the wrong password
-    } catch {
-      // fall through to the login prompt
-    }
+  if (account.role !== "doctor" && CLINICAL.some((r) => r.test(path))) {
+    return deny(request, 403, "Patient records are for doctors only.", "/codes?denied=clinical");
   }
-  return new NextResponse("Doctor sign-in required", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Symptom Check doctor dashboard", charset="UTF-8"' },
-  });
+  if (!account.admin && ADMIN.some((r) => r.test(path))) {
+    return deny(request, 403, "Only an admin can open this.", account.role === "doctor" ? "/" : "/codes");
+  }
+  // Pages are logged by the page itself when it really renders a patient record (logRecordView), because the
+  // dashboard prefetches links in the background and the proxy can't tell a prefetch from a real visit.
+  const isPage = !path.startsWith("/api/");
+  if (!isPage && !QUIET.some((r) => r.test(path))) {
+    logAccess({ who: who(account), accountId: account.id, method: request.method, path, ip: clientIp(request) });
+  }
+  return NextResponse.next();
 }
 
 export const config = {

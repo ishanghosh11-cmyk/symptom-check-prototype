@@ -3,7 +3,9 @@
 // for every doctor action, so it arrives even when the app is closed. This needs an EAS project id in
 // app.json (run `npx eas-cli init` once). Without one, the app falls back to checking every 10 seconds
 // while it is open and showing a local notification.
-// Notifications never include health details, only "you have an update", because lock screens are visible.
+// Phone notifications never include health details or names, only "you have an update", because lock screens
+// are visible and push services aren't covered by a BAA. The detailed wording below is only for the banner
+// shown inside the open app.
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -63,7 +65,11 @@ export async function askNotificationPermission(patientId: string): Promise<void
   }
 }
 
-async function notify(caseId: string, patientId: string, msg: { title: string; body: string }) {
+// The only words that ever appear on a lock screen or in the browser's notification list.
+const LOCK_SCREEN = { title: "Symptom Check", body: "You have a new update. Open the app to see it." };
+
+async function notify(caseId: string) {
+  const msg = LOCK_SCREEN;
   if (Platform.OS === "web") {
     if (typeof Notification !== "undefined" && Notification.permission === "granted") {
       const n = new Notification(msg.title, { body: msg.body });
@@ -71,12 +77,12 @@ async function notify(caseId: string, patientId: string, msg: { title: string; b
     }
     return;
   }
-  await Notifications.scheduleNotificationAsync({ content: { ...msg, data: { caseId, patientId } }, trigger: null });
+  await Notifications.scheduleNotificationAsync({ content: { ...msg, data: { caseId } }, trigger: null });
 }
 
 /** Watches the signed-in patient's visits and alerts them when the doctor acts. Mount once, in the root layout. */
 export function UpdateWatcher() {
-  const { patient, switchTo, setConsented } = useVisit();
+  const { patient, saved, switchTo, setConsented } = useVisit();
   const seen = useRef<Map<string, { status: CaseStatus; replies: number; labs: number }> | null>(null);
   const [banner, setBanner] = useState<{ caseId: string; title: string } | null>(null);
   const insets = useSafeAreaInsets();
@@ -93,23 +99,37 @@ export function UpdateWatcher() {
     handled.current = id;
     const data = lastTap.notification.request.content.data ?? {};
     const caseId = typeof data.caseId === "string" ? data.caseId : null;
-    const patientId = typeof data.patientId === "string" ? data.patientId : null;
     if (!caseId) return;
     void (async () => {
-      if (patientId && patient?.id !== patientId) {
-        // Only patients this phone signed in as. Anyone else's alert just opens the sign-in screen.
-        if (!switchTo(patientId)) {
-          router.replace("/");
-          Notifications.clearLastNotificationResponse();
-          return;
+      // The notification carries only the visit id (no patient id or name), so find which patient signed in on
+      // this phone owns it. Anyone else's alert just opens the sign-in screen.
+      const owner = async (): Promise<string | null> => {
+        const order = [...(patient ? [patient.id] : []), ...saved.map((x) => x.patient.id).filter((id) => id !== patient?.id)];
+        for (const id of order) {
+          if (!switchTo(id)) continue;
+          try {
+            await api.getCase(caseId);
+            return id;
+          } catch {
+            // not this patient's visit
+          }
         }
+        return null;
+      };
+      const id = await owner();
+      if (!id) {
+        router.replace("/");
+        Notifications.clearLastNotificationResponse();
+        return;
+      }
+      if (id !== patient?.id) {
         setConsented(true); // they agreed when they first signed in as this patient
         router.replace("/home");
       }
       router.push(`/case/${caseId}`);
       Notifications.clearLastNotificationResponse();
     })();
-  }, [lastTap, patient, switchTo, setConsented]);
+  }, [lastTap, patient, saved, switchTo, setConsented]);
 
   useEffect(() => {
     seen.current = null;
@@ -137,7 +157,7 @@ export function UpdateWatcher() {
                   : undefined;
           if (msg) {
             setBanner({ caseId: c.id, title: msg.title });
-            if (!remotePush) await notify(c.id, patient.id, msg); // with push on, the server already sent it
+            if (!remotePush) await notify(c.id); // with push on, the server already sent it
           }
         }
       } catch {

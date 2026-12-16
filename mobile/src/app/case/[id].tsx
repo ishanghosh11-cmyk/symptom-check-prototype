@@ -10,7 +10,7 @@ import { Avatar, Banner, Button, Card, Divider, Field, H1, H2, P, Pill, Screen, 
 
 const QUEST_LOCATOR = "https://appointment.questdiagnostics.com/patient/find-location";
 
-const FLAG_TONE = { high: colors.redInk, low: colors.amberInk, abnormal: colors.redInk, normal: colors.ink } as const;
+const FLAG_TONE = { high: colors.redInk, low: colors.amberInk, abnormal: colors.redInk, critical: colors.redInk, normal: colors.ink } as const;
 
 // Shows a visit's status and, once a doctor signs it, the result. The AI draft is never shown here.
 export default function CaseScreen() {

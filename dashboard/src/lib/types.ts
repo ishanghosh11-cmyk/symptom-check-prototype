@@ -23,7 +23,12 @@ export interface PatientProfile {
   id: string;
   name: string;
   dateOfBirth: string; // YYYY-MM-DD
-  sex?: Sex; // sex assigned at birth; every patient must add it before their first visit
+  // Biological sex at birth (Texas SB 1188, Health & Safety Code § 183.007). Kept apart from gender identity and
+  // used by the AI draft and the red-flag rules. Every patient must add it before their first visit.
+  sex?: Sex;
+  genderIdentity?: string; // optional, the patient's own words; never used for medical rules
+  // Never add credit score, voter registration or any other field that SB 1188 § 183.004 keeps out of a
+  // health record. store.ts refuses to save data that has one (see FORBIDDEN_FIELD).
   state: string; // two-letter code; Texas only at launch
   allergies: string[];
   noKnownAllergies?: boolean; // patient confirmed they have no drug allergies (different from "not asked")
@@ -41,6 +46,8 @@ export interface PatientProfile {
   accessCode?: string; // private sign-in code for the phone app; making a new one signs the old phones out
   // Terms, telehealth consent, AI disclosure and complaint notice (legal.ts). A new version asks again.
   legalAcceptance?: { version: string; acceptedAt: string };
+  // The separate AI disclosure screen (SB 1188 § 183.005, Bus. & Com. Code § 552.051). A new version asks again.
+  aiDisclosure?: { version: string; acceptedAt: string };
 }
 
 export interface Doctor {
@@ -49,6 +56,32 @@ export interface Doctor {
   credentials: string;
   specialty: Specialty;
   licensedStates: string[];
+  // Caseload controls (legal plan: the doctor controls their own caseload and can pause the queue).
+  paused?: { at: string }; // not taking new visits right now
+  dailyCap?: number; // most visits this doctor finishes in a day; default DOCTOR_DAILY_CAP
+}
+
+/**
+ * A person who signs in to the dashboard. Each doctor and staff member has their own account, password and
+ * authenticator app code (MFA), so every action shows who did it.
+ */
+export interface StaffAccount {
+  id: string;
+  username: string; // lower case
+  name: string;
+  role: "doctor" | "staff"; // staff (founder, support) can't open patient records or act on visits
+  admin: boolean; // can add and remove accounts and read the access log
+  doctorId?: string; // the Doctor record a doctor account signs as
+  passwordHash: string; // scrypt
+  mustChangePassword?: boolean; // made by an admin with a temporary password
+  mfaSecret?: string; // base32 authenticator key; set up on first sign-in
+  mfaEnabledAt?: string;
+  lastMfaStep?: number; // a code can't be used twice
+  sessionVersion: number; // bumped to sign the account out everywhere
+  createdAt: string;
+  createdBy?: string;
+  disabledAt?: string;
+  lastSignInAt?: string;
 }
 
 export interface Answer {
@@ -104,7 +137,7 @@ export interface LabResult {
   value: string;
   unit: string;
   range: string; // reference range
-  flag: "normal" | "high" | "low" | "abnormal";
+  flag: "normal" | "high" | "low" | "abnormal" | "critical"; // critical: a panic value, the doctor acts within the hour
 }
 
 export interface LabOrder {
@@ -118,6 +151,10 @@ export interface LabOrder {
   orderedAt: string;
   results?: LabResult[];
   resultedAt?: string;
+  dueBy?: string; // results expected by this time; past it, the order shows as overdue
+  reviewedAt?: string; // the doctor read the results and acted on them
+  reviewedBy?: string;
+  attestation?: { text: string; at: string; by: string }; // the ordering doctor's statement (LAB_ATTESTATION)
 }
 
 export interface FollowUp {
@@ -145,7 +182,7 @@ export interface PharmacyChoice {
   address: string;
   phone: string;
   chosenAt: string;
-  how: "patient_chose" | "usual_pharmacy"; // picked for this prescription, or sent to their saved usual pharmacy
+  how: "patient_chose" | "usual_pharmacy" | "patient_entered"; // picked, their saved usual one, or typed in by the patient
   previous?: string; // name of the pharmacy it was moved from, if the patient changed it
 }
 
@@ -160,6 +197,7 @@ export interface DoctorResult {
   signedAt: string;
   pcpReportDue?: string; // Texas: report to the primary care doctor within 72 hours, with consent
   pcpReportSentAt?: string;
+  pcpReportMethod?: "fax" | "direct" | "portal" | "mail"; // how the report went (only through a vendor under a BAA)
   aiDraftUsed?: boolean; // an AI draft was on the case when the doctor signed (SB 1188 / TRAIGA record)
   attestation?: { text: string; at: string }; // the doctor's independent-review statement
 }
@@ -194,7 +232,7 @@ export interface Case {
   pharmacy?: PharmacyChoice; // where this visit's prescription goes (only when result.prescription is set)
   // The doctor's end-of-day sign-off on this visit's prescription. It goes to the pharmacy only after this.
   // urgent: the doctor sent it right away when signing the result instead of waiting for the end-of-day batch.
-  rxSignoff?: { doctorName: string; at: string; urgent?: boolean };
+  rxSignoff?: { doctorName: string; at: string; urgent?: boolean; attestation?: string };
   labs?: LabOrder[];
   // After a result, the visit stays open for follow-up questions until the patient closes it.
   followUps?: FollowUp[];
@@ -229,5 +267,6 @@ export interface Db {
   doctors: Doctor[];
   cases: Case[];
   authSecret?: string; // random key that signs patient sign-ins; made on first start, never sent anywhere
-  audit?: AuditEntry[];
+  audit?: AuditEntry[]; // per-visit trail; every entry is also written to the write-once audit.log
+  accounts?: StaffAccount[];
 }

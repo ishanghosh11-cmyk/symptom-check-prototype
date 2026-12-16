@@ -48,6 +48,16 @@ export default function Review() {
       try {
         c = await send();
       } catch (e) {
+        // The AI disclosure is new or changed: show its screen again before anything is sent.
+        if (e instanceof ApiError && e.code === "ai_disclosure_required") {
+          setPatient({ ...patient, aiDisclosureAccepted: false });
+          router.push("/ai-notice?then=review");
+          return;
+        }
+        if (e instanceof ApiError && e.code === "under_18") {
+          router.push("/not-eligible");
+          return;
+        }
         // The terms changed (or this test patient was reset) since they were accepted in this session: record it again.
         if (!(e instanceof ApiError && e.code === "terms_required")) throw e;
         await api.acceptTerms(patient.id, LEGAL_VERSION);
@@ -89,8 +99,11 @@ export default function Review() {
 
       {needsSex && (
         <Card>
-          <H2>Sex assigned at birth</H2>
-          <P muted small>Required. Saved to your profile so you only answer once.</P>
+          <H2>Biological sex at birth</H2>
+          <P muted small>
+            Required, and saved to your profile so you only answer once. Your doctor uses it for medical reasons, like which
+            conditions and warning signs to check. You can add your gender identity separately in your health history.
+          </P>
           <Segmented options={SEX_OPTIONS} value={sex} onChange={setSex} />
         </Card>
       )}

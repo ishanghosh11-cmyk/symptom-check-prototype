@@ -7,8 +7,8 @@ import type { Case, DoctorResult, PatientProfile, PharmacyChoice } from "@/lib/t
 import { PharmacyStatus } from "./PharmacyStatus";
 import { ATTESTATION, controlledSubstanceIn } from "@/lib/rules";
 
-// Prototype: acts as the launch ER doctor. Real app: the signed-in doctor.
-const DOCTOR_ID = "doc-er";
+
+const PCP_METHODS = { fax: "secure fax", direct: "Direct secure message", portal: "the doctor's portal", mail: "mail" } as const;
 
 interface Props {
   caseId: string;
@@ -40,6 +40,7 @@ export function CaseActions(props: Props) {
   // Urgent and neurological cases default to sending the prescription right away.
   const [sendRxNow, setSendRxNow] = useState(props.urgency === "red_flag" || props.urgency === "neuro");
   const [attested, setAttested] = useState(false);
+  const [pcpMethod, setPcpMethod] = useState<keyof typeof PCP_METHODS>("fax");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -49,7 +50,7 @@ export function CaseActions(props: Props) {
     const res = await fetch(`/api/doctor/cases/${props.caseId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ doctorId: DOCTOR_ID, action }),
+      body: JSON.stringify({ action }),
     });
     setBusy(false);
     if (!res.ok) {
@@ -65,7 +66,7 @@ export function CaseActions(props: Props) {
     void fetch(`/api/doctor/cases/${props.caseId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ doctorId: DOCTOR_ID, action: { kind: "open" } }),
+      body: JSON.stringify({ action: { kind: "open" } }),
     }).then(() => router.refresh());
   }, [props.status, props.caseId, router]);
 
@@ -118,16 +119,32 @@ export function CaseActions(props: Props) {
             {props.result.pcpReportDue &&
               (props.result.pcpReportSentAt ? (
                 <div className="alert info">
-                  Report sent to the patient&apos;s primary care doctor on {new Date(props.result.pcpReportSentAt).toLocaleString()}.
+                  Report sent to the patient&apos;s primary care doctor on {new Date(props.result.pcpReportSentAt).toLocaleString()}
+                  {props.result.pcpReportMethod ? ` by ${PCP_METHODS[props.result.pcpReportMethod]}` : ""}.{" "}
+                  <a href={`/cases/${props.caseId}/pcp-report`} target="_blank" rel="noreferrer">View the report</a>
                 </div>
               ) : (
                 <div className={`alert ${new Date(props.result.pcpReportDue) < new Date() ? "error" : "info"}`}>
                   Report to the patient&apos;s primary care doctor due by {new Date(props.result.pcpReportDue).toLocaleString()} (Texas
                   72-hour rule).
-                  <div className="actions" style={{ marginTop: 8 }}>
-                    <button disabled={busy} onClick={() => act({ kind: "pcp_report_sent" })}>
+                  <div className="actions" style={{ marginTop: 8, alignItems: "center" }}>
+                    <a className="button" href={`/cases/${props.caseId}/pcp-report`} target="_blank" rel="noreferrer">
+                      Open the report
+                    </a>
+                    <select value={pcpMethod} onChange={(e) => setPcpMethod(e.target.value as keyof typeof PCP_METHODS)}>
+                      {Object.entries(PCP_METHODS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          Sent by {v}
+                        </option>
+                      ))}
+                    </select>
+                    <button disabled={busy} onClick={() => act({ kind: "pcp_report_sent", method: pcpMethod })}>
                       Mark report sent
                     </button>
+                  </div>
+                  <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+                    Send it only through a fax or Direct messaging service that has signed a BAA with the practice. Prototype: no
+                    report is sent automatically yet.
                   </div>
                 </div>
               ))}

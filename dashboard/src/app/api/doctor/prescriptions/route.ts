@@ -1,16 +1,17 @@
+import { requireStaff } from "@/lib/accounts";
 import { signOffPrescriptions } from "@/lib/cases";
-import { audit, doctorName } from "@/lib/audit";
 import { errorResponse } from "@/lib/http";
 
-// Doctor approves (signs off) a batch of prescriptions they wrote, usually at the end of the day.
+// Doctor approves (signs off) a batch of prescriptions they wrote, usually at the end of the day, with the
+// prescription attestation ticked.
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as { doctorId?: string; caseIds?: string[] };
-    if (!body.doctorId || !Array.isArray(body.caseIds) || body.caseIds.length === 0) {
-      return Response.json({ error: "doctorId and caseIds are required" }, { status: 400 });
+    const { doctor } = await requireStaff(req, { doctor: true });
+    const body = (await req.json()) as { caseIds?: string[]; attested?: boolean };
+    if (!Array.isArray(body.caseIds) || body.caseIds.length === 0) {
+      return Response.json({ error: "caseIds are required" }, { status: 400 });
     }
-    await audit(doctorName(req), "signed off prescriptions", { caseIds: body.caseIds, doctorId: body.doctorId });
-    return Response.json(await signOffPrescriptions(body.caseIds, body.doctorId));
+    return Response.json(await signOffPrescriptions(body.caseIds, doctor!.id, body.attested === true));
   } catch (err) {
     return errorResponse(err);
   }

@@ -31,6 +31,8 @@ export default function RootLayout() {
         <Stack.Screen name="history" options={{ title: "Health history" }} />
         <Stack.Screen name="privacy" options={{ title: "Privacy" }} />
         <Stack.Screen name="terms" options={{ title: "Terms and consent" }} />
+        <Stack.Screen name="ai-notice" options={{ title: "How we use AI" }} />
+        <Stack.Screen name="not-eligible" options={{ title: "", headerBackVisible: false }} />
       </Stack>
       <UpdateWatcher />
     </VisitProvider>

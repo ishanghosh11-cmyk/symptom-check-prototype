@@ -47,7 +47,7 @@ export default function History() {
         conditions: split(conditions),
       });
       setH(out);
-      setPatient({ ...patient, historyComplete: out.missing.length === 0 });
+      setPatient({ ...patient, historyComplete: out.missing.length === 0, genderIdentity: out.genderIdentity || null });
       setSaved(true);
       if (out.missing.length === 0) setTimeout(() => router.back(), 800);
     } catch (e) {
@@ -72,6 +72,21 @@ export default function History() {
       }
     >
       <Header title="My health history" subtitle="Your doctor needs this before they can prescribe anything. Separate items with commas." />
+
+      <Card>
+        <H2>About you</H2>
+        <P muted small>
+          Biological sex at birth: {patient.sex ? patient.sex[0].toUpperCase() + patient.sex.slice(1) : "not added yet (we ask when you send your first visit)"}.
+          It&apos;s kept separate from gender identity, which is optional.
+        </P>
+        <Field
+          label="Gender identity (optional)"
+          hint="In your own words. Your doctor uses it for how to address you, not for medical decisions."
+          value={h.genderIdentity}
+          onChangeText={(v) => setH({ ...h, genderIdentity: v })}
+          placeholder="e.g. woman, man, nonbinary"
+        />
+      </Card>
 
       <Grid columns={2}>
         <Card>

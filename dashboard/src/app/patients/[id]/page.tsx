@@ -6,6 +6,7 @@ import { StatusBadge, UrgencyBadge } from "@/components/badges";
 import { ageOf, historyCompleteForPrescribing } from "@/lib/rules";
 import { PharmacyStatus } from "@/components/PharmacyStatus";
 import { readDb } from "@/lib/store";
+import { logRecordView } from "@/lib/staffSession";
 
 function fmt(iso: string) {
   return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -24,6 +25,7 @@ async function HistoryView({
   const db = await readDb();
   const p = db.patients.find((x) => x.id === id);
   if (!p) notFound();
+  await logRecordView("opened a patient's history", { patientId: p.id });
   const visits = db.cases
     .filter((c) => c.patientId === id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

@@ -1,16 +1,16 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { blankResults, LAB_CATALOG, LAB_LOCATOR_URL, LAB_NAME, sampleResults } from "@/lib/labs";
+import { blankResults, LAB_CATALOG, LAB_LOCATOR_URL, LAB_NAME, REVIEW_HOURS, sampleResults, timeLeft, trackLab } from "@/lib/labs";
+import { LAB_ATTESTATION } from "@/lib/rules";
 import type { Case, LabOrder, LabResult } from "@/lib/types";
 
-const DOCTOR_ID = "doc-er";
 
 async function post(caseId: string, action: object): Promise<string | null> {
   const res = await fetch(`/api/doctor/cases/${caseId}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ doctorId: DOCTOR_ID, action }),
+    body: JSON.stringify({ action }),
   });
   return res.ok ? null : ((await res.json()) as { error: string }).error;
 }
@@ -27,7 +27,7 @@ function ResultsTable({ results }: { results: LabResult[] }) {
       </thead>
       <tbody>
         {results.map((x, i) => (
-          <tr key={i} className={x.flag !== "normal" ? "abn" : undefined}>
+          <tr key={i} className={x.flag !== "normal" ? "abn" : undefined} style={x.flag === "critical" ? { background: "#fde2e2" } : undefined}>
             <td>{x.test}</td>
             <td>
               <strong>{x.value}</strong> {x.unit} {x.flag !== "normal" && <span className="badge red">{x.flag.toUpperCase()}</span>}
@@ -66,6 +66,7 @@ function ResultsEditor({
             <option value="high">High</option>
             <option value="low">Low</option>
             <option value="abnormal">Abnormal</option>
+            <option value="critical">Critical (panic value)</option>
           </select>
         </div>
       ))}
@@ -80,6 +81,27 @@ function ResultsEditor({
   );
 }
 
+/** Where this order stands, with its deadline: waiting on results, or results the doctor still has to review. */
+function LabStateBadge({ l }: { l: LabOrder }) {
+  const t = trackLab(l);
+  if (t.stage === "reviewed") {
+    return (
+      <span className={`badge ${t.severity === "normal" ? "ok" : "warn"}`}>
+        {t.severity === "normal" ? "Normal" : t.severity === "critical" ? "Critical" : "Abnormal"} · reviewed{l.reviewedBy ? ` by ${l.reviewedBy}` : ""}
+      </span>
+    );
+  }
+  if (t.stage === "waiting_results") {
+    return <span className={`badge ${t.overdue ? "red" : "warn"}`}>{t.overdue ? "Overdue: no results" : "Waiting on results"} · {timeLeft(t.deadline!)}</span>;
+  }
+  const label = t.severity === "critical" ? "Critical" : t.severity === "abnormal" ? "Abnormal" : "Normal";
+  return (
+    <span className={`badge ${t.overdue || t.severity === "critical" ? "red" : t.severity === "abnormal" ? "warn" : "ok"}`}>
+      {t.overdue ? `Overdue review · ${label}` : `${label} · review within ${REVIEW_HOURS[t.severity!]} h`} · {timeLeft(t.deadline!)}
+    </span>
+  );
+}
+
 export function LabWork({ caseId, status, labs }: { caseId: string; status: Case["status"]; labs: LabOrder[] }) {
   const router = useRouter();
   const [picked, setPicked] = useState<string[]>([]);
@@ -87,6 +109,7 @@ export function LabWork({ caseId, status, labs }: { caseId: string; status: Case
   const [editing, setEditing] = useState<{ labId?: string; rows: LabResult[]; tests?: string[] } | null>(null);
   const [outside, setOutside] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [attested, setAttested] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const run = async (action: object) => {
@@ -99,6 +122,7 @@ export function LabWork({ caseId, status, labs }: { caseId: string; status: Case
     setPicked([]);
     setOutside([]);
     setInstructions("");
+    setAttested(false);
     router.refresh();
   };
   const toggle = (list: string[], set: (v: string[]) => void, name: string) =>
@@ -118,11 +142,23 @@ export function LabWork({ caseId, status, labs }: { caseId: string; status: Case
               {l.lab} · {new Date(l.orderedAt).toLocaleString()}
               {l.orderedBy ? ` · ${l.orderedBy}` : ""}
             </span>
-            <span className={`badge ${l.status === "resulted" ? "ok" : "warn"}`}>{l.status === "resulted" ? "Results in" : "Waiting on results"}</span>
+            <LabStateBadge l={l} />
           </div>
           <div>{l.tests.join(", ")}</div>
           {l.instructions && <div className="muted">Instructions: {l.instructions}</div>}
           {l.results && <ResultsTable results={l.results} />}
+          {l.status === "resulted" && !l.reviewedAt && (
+            <div className="actions">
+              <button className="primary" disabled={busy} onClick={() => run({ kind: "lab_reviewed", labId: l.id })}>
+                Mark results reviewed
+              </button>
+            </div>
+          )}
+          {l.attestation && (
+            <div className="muted" style={{ fontSize: 12 }}>
+              Ordered with the lab order statement by {l.attestation.by}, {new Date(l.attestation.at).toLocaleString()}.
+            </div>
+          )}
           {l.status === "ordered" && editing?.labId !== l.id && (
             <div className="actions">
               <button onClick={() => setEditing({ labId: l.id, rows: blankResults(l.tests) })}>Enter results</button>
@@ -176,8 +212,16 @@ export function LabWork({ caseId, status, labs }: { caseId: string; status: Case
             The visit moves to &ldquo;Waiting on labs&rdquo; and comes back to the top of your queue when results are in. The
             patient is told which tests to get and how to find a Quest location. Prototype: no order is sent to Quest.
           </p>
+          <label className="attest" style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+            <input type="checkbox" checked={attested} onChange={(e) => setAttested(e.target.checked)} />
+            <span>{LAB_ATTESTATION}</span>
+          </label>
           <div className="actions">
-            <button className="primary" disabled={busy || picked.length === 0} onClick={() => run({ kind: "order_labs", tests: picked, instructions })}>
+            <button
+              className="primary"
+              disabled={busy || picked.length === 0 || !attested}
+              onClick={() => run({ kind: "order_labs", tests: picked, instructions, attested })}
+            >
               Order {picked.length || ""} test{picked.length === 1 ? "" : "s"}
             </button>
           </div>

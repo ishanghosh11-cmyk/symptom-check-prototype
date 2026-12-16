@@ -11,11 +11,14 @@ type Changes = {
   lastReply: { caseId: string; patientName: string; at: string; kind: "answer" | "followup" | "labs" | "media"; movedTo?: string; abnormal?: number } | null;
 };
 
-/** Pop-up on the doctor's computer. No health details, only who and that a photo arrived. */
-function alertDoctor(caseId: string, patientName: string, open: (href: string) => void) {
+/**
+ * Pop-up on the doctor's computer. It shows in the computer's notification list, where others may see it, so it
+ * carries no name and no health details: only that a photo arrived.
+ */
+function alertDoctor(caseId: string, open: (href: string) => void) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const n = new Notification("New photo from a patient", {
-    body: `${patientName} uploaded a photo or video. Click to open the case.`,
+    body: "A patient uploaded a photo or video. Click to open the visit.",
     tag: `media-${caseId}`, // several photos at once show as one alert
   });
   n.onclick = () => {
@@ -47,7 +50,7 @@ export function LiveUpdates() {
         if (sig.current !== null && data.signature !== sig.current) router.refresh();
         if (seenReply.current !== null && data.lastReply && data.lastReply.at !== seenReply.current) {
           setNotice(data.lastReply);
-          if (data.lastReply.kind === "media") alertDoctor(data.lastReply.caseId, data.lastReply.patientName, (href) => router.push(href));
+          if (data.lastReply.kind === "media") alertDoctor(data.lastReply.caseId, (href) => router.push(href));
         }
         sig.current = data.signature;
         seenReply.current = data.lastReply?.at ?? "";
