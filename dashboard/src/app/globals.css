@@ -321,3 +321,20 @@ ul.meds li.conflict .med-name, ul.meds li.conflict > span:not(.muted) { text-dec
 .audit .who { font-weight: 600; }
 details > summary { cursor: pointer; list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
+
+/* Printable pages (PCP report): only the report itself */
+@media print {
+  .topbar, footer, .no-print { display: none !important; }
+  .card { box-shadow: none; border: none; }
+}
+.pcp-report th { text-align: left; width: 200px; }
+
+/* Sign-in page */
+.login { max-width: 440px; margin: 40px auto; }
+.login form, .login .step { display: grid; gap: 10px; }
+.login .qr svg { width: 200px; height: 200px; background: #fff; }
+.login code { font-size: 15px; letter-spacing: 0.08em; word-break: break-all; }
+.who { display: inline-flex; gap: 10px; align-items: center; font-size: 14px; }
+.queue-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.queue-controls input { width: 70px; }
+.attest { background: var(--amber-soft); border: 1px solid #fde7b8; border-radius: 10px; padding: 10px 12px; font-size: 14px; }

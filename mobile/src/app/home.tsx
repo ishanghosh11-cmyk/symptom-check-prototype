@@ -37,9 +37,25 @@ export default function Home() {
     return null;
   }
 
-  const start = () => {
+  // Before any intake question: adults only, a doctor must be taking visits, and the AI disclosure comes first.
+  const start = async () => {
+    if (!patient.adult) {
+      router.push("/not-eligible");
+      return;
+    }
+    setError(null);
+    try {
+      const intake = await api.intakeStatus();
+      if (!intake.open) {
+        setError(intake.message ?? "Our doctors aren't taking new visits right now. Please try again later.");
+        return;
+      }
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
     resetDraft();
-    router.push("/visit/emergency");
+    router.push(patient.aiDisclosureAccepted ? "/visit/emergency" : "/ai-notice");
   };
   const active = (cases ?? []).filter(ACTIVE);
   const past = (cases ?? []).filter((c) => !ACTIVE(c));

@@ -11,7 +11,7 @@ export interface LabOrder {
   instructions?: string;
   source: "ordered" | "outside";
   status: "ordered" | "resulted";
-  results?: { test: string; value: string; unit: string; range: string; flag: "normal" | "high" | "low" | "abnormal" }[];
+  results?: { test: string; value: string; unit: string; range: string; flag: "normal" | "high" | "low" | "abnormal" | "critical" }[];
 }
 
 export type Sex = "female" | "male" | "intersex";
@@ -20,14 +20,18 @@ export interface TestPatient {
   id: string;
   name: string;
   state: string;
-  sex: Sex | null;
+  sex: Sex | null; // biological sex at birth
+  genderIdentity: string | null; // optional, kept apart from sex at birth
+  adult: boolean; // 18 or older: the app is adults-only
   testScenario: string | null;
   freeVisitsLeft: number;
   historyComplete: boolean;
   termsAccepted: boolean; // accepted the current terms, telehealth consent and AI notice
+  aiDisclosureAccepted: boolean; // tapped "I understand" on the current AI disclosure screen
 }
 
 export interface HealthHistory {
+  genderIdentity: string;
   allergies: string[];
   noKnownAllergies: boolean;
   medications: string[];
@@ -56,7 +60,7 @@ export interface PharmacyChoice {
   address: string;
   phone: string;
   chosenAt: string;
-  how: "patient_chose" | "usual_pharmacy";
+  how: "patient_chose" | "usual_pharmacy" | "patient_entered";
 }
 
 export interface Prescription {
@@ -211,6 +215,9 @@ export const api = {
   history: (patientId: string) => request<HealthHistory>(`/api/patients/${patientId}/history`),
   saveHistory: (patientId: string, h: Omit<HealthHistory, "missing">) =>
     request<HealthHistory>(`/api/patients/${patientId}/history`, { method: "PUT", body: JSON.stringify(h) }),
+  acceptAiDisclosure: (patientId: string, version: string) =>
+    request<{ ok: true }>(`/api/patients/${patientId}/ai-disclosure`, { method: "POST", body: JSON.stringify({ version }) }),
+  intakeStatus: () => request<{ open: boolean; reason?: "paused" | "full"; message?: string }>("/api/intake/status"),
   acceptTerms: (patientId: string, version: string) =>
     request<{ ok: true }>(`/api/patients/${patientId}/consent`, { method: "POST", body: JSON.stringify({ version }) }),
   savePushToken: (patientId: string, token: string) =>
@@ -222,6 +229,9 @@ export const api = {
   prescriptions: (patientId: string) => request<PrescriptionList>(`/api/patients/${patientId}/prescriptions`),
   choosePharmacy: (caseId: string, pharmacyId: string, makeUsual: boolean) =>
     request<Prescription>(`/api/cases/${caseId}/pharmacy`, { method: "POST", body: JSON.stringify({ pharmacyId, makeUsual }) }),
+  /** Any pharmacy the patient types in themselves. */
+  chooseOtherPharmacy: (caseId: string, other: { name: string; address: string; phone: string }) =>
+    request<Prescription>(`/api/cases/${caseId}/pharmacy`, { method: "POST", body: JSON.stringify({ other }) }),
   upload: uploadAttachment,
   removeAttachment: (caseId: string, attId: string) =>
     request<{ ok: true }>(`/api/cases/${caseId}/attachments/${attId}`, { method: "DELETE" }),

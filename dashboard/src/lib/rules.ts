@@ -2,6 +2,9 @@
 import type { Answer, Case, PatientProfile, Specialty, Urgency } from "./types";
 
 export const LAUNCH_STATES = ["TX"];
+// Adults only at launch: Texas SB 1188 gives a minor's parent full access to the record, which the app doesn't
+// support yet. Checked on the phone before intake and again on the server.
+export const MIN_AGE = 18;
 export const FREE_VISITS = 5;
 export const VISIT_FEE_USD = 15;
 // Up to 50 visits a day (ishan, Dec 2026). Neurological cases are never turned away.
@@ -150,10 +153,44 @@ export function isOrthopedicOrFall(complaint: string, bodyArea: string | undefin
   return ORTHO_TERMS.some((t) => mentions(text, t));
 }
 
-export function urgencyFor(complaint: string, answers: Answer[]): Urgency {
+/** Who the sex-specific rules apply to. Intersex patients get both sets, because missing one is the bigger risk. */
+type SexForRules = Pick<PatientProfile, "sex" | "dateOfBirth">;
+const canBePregnant = (p: SexForRules) => (p.sex === "female" || p.sex === "intersex") && ageOf(p) <= 55;
+const hasTestes = (p: SexForRules) => p.sex === "male" || p.sex === "intersex";
+
+const PELVIC_PAIN = ["belly pain", "stomach pain", "abdominal pain", "pelvic pain", "lower belly", "cramping", "pain in my side", "side pain"];
+const PREGNANCY_SIGNS = ["missed period", "late period", "no period", "haven't had a period", "pregnan", "vaginal bleeding", "spotting"];
+const TESTICLE_TERMS = ["testic", "testicle", "scrot", "groin swelling", "balls"];
+
+/**
+ * Red flags that depend on biological sex at birth (SB 1188 § 183.007 requires the record to carry it, and
+ * this is what it is for). Plain rules, like the rest of this file.
+ */
+export function sexSpecificFlag(text: string, p?: SexForRules): { urgency: Urgency; term: string; reason: string } | undefined {
+  if (!p?.sex) return undefined;
+  const t = text.toLowerCase();
+  if (canBePregnant(p)) {
+    const pain = PELVIC_PAIN.find((x) => mentions(t, x));
+    const preg = PREGNANCY_SIGNS.find((x) => mentions(t, x));
+    if (pain && preg) return { urgency: "red_flag", term: `${pain} + ${preg}`, reason: "Belly or pelvic pain with a missed period, pregnancy or bleeding: rule out an ectopic pregnancy today." };
+    if (mentions(t, "pregnan") && ["headache", "swelling", "swollen"].some((x) => mentions(t, x))) {
+      return { urgency: "red_flag", term: "pregnant + headache or swelling", reason: "Pregnant with headache or swelling: check blood pressure today for preeclampsia." };
+    }
+  }
+  if (hasTestes(p)) {
+    const testicle = TESTICLE_TERMS.find((x) => mentions(t, x));
+    if (testicle && ["pain", "swell", "hurts"].some((x) => t.includes(x))) {
+      return { urgency: "red_flag", term: testicle, reason: "Testicle pain or swelling: rule out testicular torsion now (ER within hours)." };
+    }
+  }
+  return undefined;
+}
+
+export function urgencyFor(complaint: string, answers: Answer[], patient?: SexForRules): Urgency {
   if (isNeurological(complaint, answers)) return "neuro";
   const text = haystack(complaint, answers);
   if (RED_FLAG_TERMS.some((t) => mentions(text, t))) return "red_flag";
+  if (sexSpecificFlag(text, patient)) return "red_flag";
   if (WATCH_TERMS.some((t) => mentions(text, t))) return "watch";
   return "routine";
 }
@@ -167,7 +204,7 @@ export function specialtyFor(complaint: string, patient: PatientProfile): Specia
   return "general";
 }
 
-export function ageOf(patient: PatientProfile, now = new Date()): number {
+export function ageOf(patient: Pick<PatientProfile, "dateOfBirth">, now = new Date()): number {
   const dob = new Date(patient.dateOfBirth);
   let age = now.getFullYear() - dob.getFullYear();
   const m = now.getMonth() - dob.getMonth();
@@ -197,12 +234,14 @@ export function feeForNextVisit(patient: PatientProfile): number {
 const URGENCY_RANK: Record<Urgency, number> = { neuro: 0, red_flag: 1, watch: 2, routine: 3 };
 
 /** Checks one new message (an answer or follow-up) and says which rule it trips, if any. */
-export function screenMessage(text: string): { urgency: Urgency; term?: string } {
+export function screenMessage(text: string, patient?: SexForRules): { urgency: Urgency; term?: string } {
   const t = text.toLowerCase();
   const neuro = NEURO_TERMS.find((x) => mentions(t, x));
   if (neuro) return { urgency: "neuro", term: neuro };
   const red = RED_FLAG_TERMS.find((x) => mentions(t, x));
   if (red) return { urgency: "red_flag", term: red };
+  const sexFlag = sexSpecificFlag(t, patient);
+  if (sexFlag) return { urgency: "red_flag", term: sexFlag.term };
   const watch = WATCH_TERMS.find((x) => mentions(t, x));
   if (watch) return { urgency: "watch", term: watch };
   return { urgency: "routine" };
@@ -260,3 +299,11 @@ export function controlledSubstanceIn(prescription: string): string | undefined 
 /** What the doctor confirms with every signed result. Texas SB 1188 requires review of all AI-generated records. */
 export const ATTESTATION =
   "I personally reviewed this patient's answers, history and any labs or photos, and I independently checked the AI draft. This assessment, plan and any prescription are my own medical judgment.";
+
+/** What the doctor confirms with every lab order. */
+export const LAB_ATTESTATION =
+  "I personally decided these tests are medically needed for this patient, based on my own review of the case, not only the AI draft.";
+
+/** What the doctor confirms when approving prescriptions (end-of-day batch). Urgent ones are covered by ATTESTATION. */
+export const RX_ATTESTATION =
+  "I personally reviewed each prescription below against the patient's allergies, current medicines and history, and I approve sending them.";

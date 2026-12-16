@@ -5,8 +5,8 @@
 // Prototype only: a real launch replaces codes with proper patient accounts (email or phone verification).
 import { createHmac, timingSafeEqual } from "crypto";
 import { CaseError } from "./cases";
-import { LEGAL_VERSION } from "./legal";
-import { FREE_VISITS, historyCompleteForPrescribing } from "./rules";
+import { AI_DISCLOSURE_VERSION, LEGAL_VERSION } from "./legal";
+import { ageOf, FREE_VISITS, historyCompleteForPrescribing, MIN_AGE } from "./rules";
 import { readDb } from "./store";
 import type { Case, Db, PatientProfile } from "./types";
 
@@ -75,10 +75,13 @@ export function patientSummary(p: PatientProfile) {
     id: p.id,
     name: p.name,
     state: p.state,
-    sex: p.sex ?? null,
+    sex: p.sex ?? null, // biological sex at birth
+    genderIdentity: p.genderIdentity ?? null,
+    adult: ageOf(p) >= MIN_AGE, // the app is 18+ only; checked again on the server when a visit is sent
     testScenario: p.testScenario ?? null,
     freeVisitsLeft: Math.max(0, FREE_VISITS - p.freeVisitsUsed),
     historyComplete: historyCompleteForPrescribing(p),
     termsAccepted: p.legalAcceptance?.version === LEGAL_VERSION, // current terms, telehealth consent and AI notice
+    aiDisclosureAccepted: p.aiDisclosure?.version === AI_DISCLOSURE_VERSION, // the separate AI screen
   };
 }

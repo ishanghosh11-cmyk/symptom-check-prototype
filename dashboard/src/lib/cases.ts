@@ -14,14 +14,19 @@ import {
   isMoreUrgent,
   controlledSubstanceIn,
   ATTESTATION,
+  LAB_ATTESTATION,
+  RX_ATTESTATION,
+  MIN_AGE,
+  ageOf,
 } from "./rules";
+import { intakeStatus, isNewVisit, loadOf } from "./caseload";
 import { newId, readDb, updateDb } from "./store";
 import { prescriptionConflicts } from "./allergies";
 import { record as audit } from "./case-trail";
-import { LEGAL_VERSION } from "./legal";
-import { LAB_NAME } from "./labs";
+import { AI_DISCLOSURE_VERSION, LEGAL_VERSION } from "./legal";
+import { LAB_NAME, LAB_RESULT_DAYS } from "./labs";
 import { PUSH_MESSAGES, sendPush } from "./push";
-import { choiceFor, pharmacyById } from "./pharmacies";
+import { choiceFor, enteredPharmacy, pharmacyById } from "./pharmacies";
 import { SEXES, type Answer, type Case, type LabResult, type Sex, type Urgency } from "./types";
 
 export class CaseError extends Error {
@@ -58,21 +63,33 @@ export async function createCase(input: NewCaseInput): Promise<Case> {
     if (!patient) throw new CaseError("Unknown patient", 404, "unknown_patient");
     if (input.sex && SEXES.includes(input.sex)) patient.sex = input.sex;
     if (!patient.sex) {
-      throw new CaseError("Please add your sex assigned at birth before sending your visit.", 400, "sex_required");
+      throw new CaseError("Please add your biological sex at birth before sending your visit.", 400, "sex_required");
+    }
+    if (ageOf(patient) < MIN_AGE) {
+      throw new CaseError(`Symptom Check is for adults ${MIN_AGE} and older. Please see a pediatrician or urgent care. If this is an emergency, call 911.`, 403, "under_18");
     }
     if (!LAUNCH_STATES.includes(patient.state)) {
       throw new CaseError("We can only see patients in Texas right now.", 400, "state_not_supported");
     }
     if (patient.legalAcceptance?.version !== LEGAL_VERSION) {
-      throw new CaseError("Please review and accept the updated terms, telehealth consent and AI notice first.", 409, "terms_required");
+      throw new CaseError("Please review and accept the updated terms and telehealth consent first.", 409, "terms_required");
+    }
+    if (patient.aiDisclosure?.version !== AI_DISCLOSURE_VERSION) {
+      throw new CaseError("Please read how we use AI before your visit.", 409, "ai_disclosure_required");
     }
     // The doctor's Texas license only covers patients who are physically in Texas during the visit.
     if (input.inTexas !== true) {
       throw new CaseError("Please confirm you are in Texas right now. Our doctors can only see patients located in Texas.", 400, "location_required");
     }
 
-    const urgency = urgencyFor(input.chiefComplaint, answers);
+    const urgency = urgencyFor(input.chiefComplaint, answers, patient);
     const orthopedic = isOrthopedicOrFall(input.chiefComplaint, input.bodyArea, answers);
+
+    // Every doctor paused or at their daily cap: don't take a visit nobody will read.
+    const intake = intakeStatus(db);
+    if (!orthopedic && !intake.open && (intake.reason === "paused" || urgency !== "neuro")) {
+      throw new CaseError(intake.message!, 429, intake.reason === "paused" ? "queue_paused" : "doctors_full");
+    }
 
     // Daily limit for the one launch doctor. Neurological cases are never turned away.
     const today = startOfToday();
@@ -104,7 +121,7 @@ export async function createCase(input: NewCaseInput): Promise<Case> {
     if (!orthopedic) patient.freeVisitsUsed += 1;
     db.cases.push(created);
     const actor = { kind: "patient" as const, id: patient.id, name: patient.name };
-    audit(db, { actor, caseId: created.id, patientId: patient.id, action: "case.created", detail: `Confirmed in Texas. Terms version ${LEGAL_VERSION}.`, at: now });
+    audit(db, { actor, caseId: created.id, patientId: patient.id, action: "case.created", detail: `Confirmed in Texas. Terms version ${LEGAL_VERSION}, AI disclosure version ${AI_DISCLOSURE_VERSION}.`, at: now });
     if (orthopedic) audit(db, { actor: { kind: "system", id: "rules" }, caseId: created.id, patientId: patient.id, action: "case.auto_referred", detail: "Falls and orthopedic rule", at: now });
     return created;
   });
@@ -142,7 +159,7 @@ export async function patientAnswers(caseId: string, answer: string): Promise<Ca
     }
     const now = new Date().toISOString();
     c.answers.push({ question: c.pendingQuestion, answer, askedBy: "doctor", at: now });
-    const screen = screenMessage(answer);
+    const screen = screenMessage(answer, db.patients.find((p) => p.id === c.patientId));
     if (screen.term) escalate(c, screen.urgency, `Patient's answer mentions "${screen.term}"`, now);
     c.pendingQuestion = undefined;
     c.status = "submitted";
@@ -171,7 +188,7 @@ export async function patientFollowUp(caseId: string, text: string): Promise<Cas
     if (!c) throw new CaseError("Case not found", 404, "not_found");
     if (!followUpOpen(c)) throw new CaseError("This visit is closed. Start a new visit for a new problem.", 409, "visit_closed");
     const now = new Date().toISOString();
-    const screen = screenMessage(text);
+    const screen = screenMessage(text, db.patients.find((p) => p.id === c.patientId));
     const urgent = screen.urgency === "neuro" || screen.urgency === "red_flag";
     c.followUps = [...(c.followUps ?? []), { from: "patient", text, at: now, ...(urgent ? { urgent } : {}) }];
     if (screen.term) escalate(c, screen.urgency, `Follow-up question mentions "${screen.term}"`, now);
@@ -197,16 +214,27 @@ export async function patientCloses(caseId: string): Promise<Case> {
 }
 
 /** Patient picks where one prescription is sent. Optionally saves it as their usual pharmacy for next time. */
-export async function patientChoosesPharmacy(caseId: string, pharmacyId: string, makeUsual: boolean): Promise<Case> {
+export type PharmacyPick = { pharmacyId: string } | { other: { name: string; address: string; phone: string } };
+
+export async function patientChoosesPharmacy(caseId: string, pick: PharmacyPick, makeUsual: boolean): Promise<Case> {
   return updateDb((db) => {
     const c = db.cases.find((x) => x.id === caseId);
     if (!c) throw new CaseError("Case not found", 404, "not_found");
     if (c.status !== "approved" || !c.result?.prescription) {
       throw new CaseError("This visit has no prescription.", 409, "no_prescription");
     }
-    const pharmacy = pharmacyById(pharmacyId);
-    if (!pharmacy) throw new CaseError("Unknown pharmacy", 400, "unknown_pharmacy");
     const now = new Date().toISOString();
+    // Any pharmacy the patient wants, including one we don't list (Texas Occupations Code ch. 562 and the
+    // legal plan: the patient's free choice, nothing steered).
+    if ("other" in pick) {
+      const entered = enteredPharmacy(pick.other);
+      if (!entered) throw new CaseError("Add the pharmacy's name and its address or phone number.", 400, "pharmacy_details");
+      c.pharmacy = choiceFor(entered, "patient_entered", now, c.pharmacy?.name);
+      c.updatedAt = now;
+      return c;
+    }
+    const pharmacy = pharmacyById(pick.pharmacyId);
+    if (!pharmacy) throw new CaseError("Unknown pharmacy", 400, "unknown_pharmacy");
     if (c.pharmacy?.pharmacyId !== pharmacy.id) {
       c.pharmacy = choiceFor(pharmacy, "patient_chose", now, c.pharmacy?.name);
     }
@@ -223,8 +251,9 @@ export async function patientChoosesPharmacy(caseId: string, pharmacyId: string,
  * End-of-day sign-off: the doctor approves the prescriptions they wrote. Each one goes to the patient's
  * pharmacy once it is signed off and the patient has chosen a pharmacy (in either order).
  */
-export async function signOffPrescriptions(caseIds: string[], doctorId: string): Promise<{ signed: number }> {
-  const notify: { tokens?: string[]; caseId: string; patientId: string; name: string }[] = [];
+export async function signOffPrescriptions(caseIds: string[], doctorId: string, attested: boolean): Promise<{ signed: number }> {
+  if (!attested) throw new CaseError("Confirm the prescription statement before approving.", 400, "attestation_required");
+  const notify: { tokens?: string[]; caseId: string; patientId: string }[] = [];
   const signed = await updateDb((db) => {
     const doctor = db.doctors.find((d) => d.id === doctorId);
     if (!doctor) throw new CaseError("Unknown doctor", 404, "unknown_doctor");
@@ -233,16 +262,24 @@ export async function signOffPrescriptions(caseIds: string[], doctorId: string):
     for (const id of caseIds) {
       const c = db.cases.find((x) => x.id === id);
       if (!c?.result?.prescription || c.rxSignoff || c.result.doctorId !== doctor.id) continue;
-      c.rxSignoff = { doctorName: doctor.name, at: now };
+      c.rxSignoff = { doctorName: doctor.name, at: now, attestation: RX_ATTESTATION };
       c.updatedAt = now;
       n += 1;
+      audit(db, {
+        actor: { kind: "doctor", id: doctor.id, name: doctor.name },
+        caseId: c.id,
+        patientId: c.patientId,
+        action: "doctor.rx_signoff",
+        detail: `Prescription approved for sending: ${c.result.prescription}. Prescription statement attested.`,
+        at: now,
+      });
       const patient = db.patients.find((p) => p.id === c.patientId);
-      if (c.pharmacy && patient) notify.push({ tokens: patient.pushTokens, caseId: c.id, patientId: patient.id, name: patient.name });
+      if (c.pharmacy && patient) notify.push({ tokens: patient.pushTokens, caseId: c.id, patientId: patient.id });
     }
     return n;
   });
   for (const x of notify) {
-    const sent = await sendPush(x.tokens, PUSH_MESSAGES.rx_sent, x.caseId, x.patientId, x.name);
+    const sent = await sendPush(x.tokens, PUSH_MESSAGES.rx_sent, x.caseId);
     await updateDb((db) => {
       const c = db.cases.find((y) => y.id === x.caseId);
       if (c) c.lastNotice = { title: PUSH_MESSAGES.rx_sent.title, at: new Date().toISOString(), result: sent.result, phones: sent.phones };
@@ -269,11 +306,12 @@ export type DoctorAction =
   | { kind: "ask"; question: string }
   | { kind: "refer"; reason: string }
   | { kind: "video" }
-  | { kind: "order_labs"; tests: string[]; instructions?: string }
+  | { kind: "order_labs"; tests: string[]; instructions?: string; attested?: boolean }
+  | { kind: "lab_reviewed"; labId: string }
   | { kind: "lab_results"; labId?: string; tests?: string[]; results: LabResult[] }
   | { kind: "reply_followup"; text: string }
   | { kind: "set_priority"; urgency: Urgency; reason: string }
-  | { kind: "pcp_report_sent" };
+  | { kind: "pcp_report_sent"; method?: "fax" | "direct" | "portal" | "mail" };
 
 function isOpenStatus(s: Case["status"]): boolean {
   return s === "submitted" || s === "in_review" || s === "video_requested";
@@ -281,10 +319,8 @@ function isOpenStatus(s: Case["status"]): boolean {
 
 export async function doctorAct(caseId: string, doctorId: string, action: DoctorAction): Promise<Case> {
   let tokens: string[] | undefined;
-  let patientName: string | undefined;
-  const c = await doctorActInDb(caseId, doctorId, action, (t, name) => {
+  const c = await doctorActInDb(caseId, doctorId, action, (t) => {
     tokens = t;
-    patientName = name;
   });
   const msg =
     action.kind === "approve" && action.prescription?.trim()
@@ -293,7 +329,7 @@ export async function doctorAct(caseId: string, doctorId: string, action: Doctor
         ? PUSH_MESSAGES[action.kind as keyof typeof PUSH_MESSAGES]
         : undefined;
   if (msg) {
-    const sent = await sendPush(tokens, msg, c.id, c.patientId, patientName);
+    const sent = await sendPush(tokens, msg, c.id);
     const notice = { title: msg.title, at: new Date().toISOString(), result: sent.result, phones: sent.phones };
     return updateDb((db) => {
       const p = db.patients.find((x) => x.id === c.patientId);
@@ -310,7 +346,7 @@ function doctorActInDb(
   caseId: string,
   doctorId: string,
   action: DoctorAction,
-  onTokens: (t?: string[], name?: string) => void,
+  onTokens: (t?: string[]) => void,
 ): Promise<Case> {
   return updateDb((db) => {
     const c = db.cases.find((x) => x.id === caseId);
@@ -318,9 +354,19 @@ function doctorActInDb(
     const doctor = db.doctors.find((d) => d.id === doctorId);
     if (!doctor) throw new CaseError("Unknown doctor", 404, "unknown_doctor");
     const patient = db.patients.find((p) => p.id === c.patientId)!;
-    onTokens(patient.pushTokens, patient.name);
+    onTokens(patient.pushTokens);
     if (!doctor.licensedStates.includes(patient.state)) {
       throw new CaseError("Doctor is not licensed in the patient's state.", 403, "not_licensed");
+    }
+    // A paused doctor, or one at their daily cap, finishes what they started but doesn't take new visits.
+    const load = loadOf(db, doctor);
+    if (!load.takingNew && isNewVisit(c) && action.kind !== "set_priority") {
+      if (action.kind === "open") return c; // reading is fine; the visit stays in the queue for another doctor
+      throw new CaseError(
+        load.paused ? "Your queue is paused. Resume it to take new visits." : `You've finished ${load.done} visits today, your daily cap. Raise it or leave this visit for tomorrow.`,
+        409,
+        load.paused ? "doctor_paused" : "doctor_cap",
+      );
     }
     const now = new Date().toISOString();
     c.updatedAt = now;
@@ -355,6 +401,7 @@ function doctorActInDb(
         break;
       case "order_labs": {
         if (action.tests.length === 0) throw new CaseError("Pick at least one test.", 400, "no_tests");
+        if (!action.attested) throw new CaseError("Confirm the lab order statement before ordering.", 400, "attestation_required");
         c.labs = [
           ...(c.labs ?? []),
           {
@@ -366,8 +413,11 @@ function doctorActInDb(
             status: "ordered",
             orderedBy: doctor.name,
             orderedAt: now,
+            dueBy: new Date(Date.now() + LAB_RESULT_DAYS * 86_400_000).toISOString(),
+            attestation: { text: LAB_ATTESTATION, at: now, by: doctor.name },
           },
         ];
+        detail = `${action.tests.join(", ")}. Lab order statement attested.`;
         if (isOpenStatus(c.status)) {
           c.status = "awaiting_labs";
           c.returnedToTopAt = undefined;
@@ -398,14 +448,25 @@ function doctorActInDb(
             },
           ];
         }
+        const critical = results.filter((x) => x.flag === "critical");
         const abnormal = results.filter((x) => x.flag !== "normal");
-        if (abnormal.length) escalate(c, "watch", `Abnormal lab: ${abnormal.map((x) => x.test).join(", ")}`, now);
+        if (critical.length) escalate(c, "red_flag", `Critical lab: ${critical.map((x) => x.test).join(", ")}`, now);
+        else if (abnormal.length) escalate(c, "watch", `Abnormal lab: ${abnormal.map((x) => x.test).join(", ")}`, now);
         // All ordered labs back: the case returns to the top of the queue with a fresh AI draft.
         if (c.status === "awaiting_labs" && !(c.labs ?? []).some((l) => l.status === "ordered")) {
           c.status = "submitted";
           c.returnedToTopAt = now;
         }
         c.aiDraft = undefined;
+        break;
+      }
+      case "lab_reviewed": {
+        const order = c.labs?.find((l) => l.id === action.labId);
+        if (!order) throw new CaseError("Lab order not found", 404, "lab_not_found");
+        if (order.status !== "resulted") throw new CaseError("These results aren't back yet.", 409, "lab_not_resulted");
+        order.reviewedAt ??= now;
+        order.reviewedBy ??= doctor.name;
+        detail = `Reviewed ${order.tests.join(", ")}`;
         break;
       }
       case "set_priority": {
@@ -429,6 +490,7 @@ function doctorActInDb(
       case "pcp_report_sent": {
         if (!c.result?.pcpReportDue) throw new CaseError("No primary care report is due on this case.", 409, "no_pcp_report");
         c.result.pcpReportSentAt ??= now;
+        c.result.pcpReportMethod ??= action.method;
         detail = c.result.pcpReportSentAt > c.result.pcpReportDue ? "Sent after the 72-hour deadline" : "Sent within 72 hours";
         break;
       }
@@ -519,6 +581,19 @@ function auditDetail(action: DoctorAction): string | undefined {
     default:
       return undefined;
   }
+}
+
+/** Patient read the AI disclosure on its own screen and tapped "I understand". */
+export async function acceptAiDisclosure(patientId: string, version: string): Promise<void> {
+  if (version !== AI_DISCLOSURE_VERSION) throw new CaseError("That notice is out of date. Please reload the app.", 409, "stale_ai_disclosure");
+  await updateDb((db) => {
+    const p = db.patients.find((x) => x.id === patientId);
+    if (!p) throw new CaseError("Unknown patient", 404, "unknown_patient");
+    if (p.aiDisclosure?.version === version) return;
+    const now = new Date().toISOString();
+    p.aiDisclosure = { version, acceptedAt: now };
+    audit(db, { actor: { kind: "patient", id: p.id, name: p.name }, patientId: p.id, action: "patient.accepted_ai_disclosure", detail: `Version ${version}`, at: now });
+  });
 }
 
 /** Patient accepts the current terms, telehealth consent, AI disclosure and complaint notice. */

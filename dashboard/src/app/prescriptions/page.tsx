@@ -2,13 +2,10 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import Link from "next/link";
 import { PharmacyStatus } from "@/components/PharmacyStatus";
-import { SignOffButton } from "@/components/SignOff";
+import { RxAttestation, SignOffButton } from "@/components/SignOff";
 import { prescriptionConflicts } from "@/lib/allergies";
-import { readDb } from "@/lib/store";
+import { currentStaff } from "@/lib/staffSession";
 import type { Case, PatientProfile } from "@/lib/types";
-
-// Prototype: acts as the launch ER doctor. Real app: the signed-in doctor.
-const DOCTOR_ID = "doc-er";
 
 const fmt = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -75,9 +72,11 @@ function RxTable({ rows, patients, pending }: { rows: Case[]; patients: Map<stri
 
 async function Prescriptions() {
   await connection(); // always read fresh data at request time
-  const db = await readDb();
+  const staff = await currentStaff();
+  if (!staff?.doctor) return <p>Only a doctor account has prescriptions.</p>;
+  const { db, doctor } = staff;
   const patients = new Map(db.patients.map((p) => [p.id, p]));
-  const mine = db.cases.filter((c) => c.status === "approved" && c.result?.prescription && c.result.doctorId === DOCTOR_ID);
+  const mine = db.cases.filter((c) => c.status === "approved" && c.result?.prescription && c.result.doctorId === doctor.id);
   const waiting = mine.filter((c) => !c.rxSignoff).sort((a, b) => a.result!.signedAt.localeCompare(b.result!.signedAt));
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -88,7 +87,7 @@ async function Prescriptions() {
   const earlier = approved.filter((c) => new Date(c.rxSignoff!.at) < today).slice(0, 20);
 
   return (
-    <>
+    <RxAttestation>
       <p style={{ margin: "0 0 14px" }}>
         <Link href="/">← Back to queue</Link>
       </p>
@@ -128,7 +127,7 @@ async function Prescriptions() {
           <RxTable rows={earlier} patients={patients} pending={false} />
         </section>
       )}
-    </>
+    </RxAttestation>
   );
 }
 

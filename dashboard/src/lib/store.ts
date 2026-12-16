@@ -11,15 +11,18 @@ const DB_PATH = path.join(process.env.DATA_DIR || path.join(process.cwd(), ".dat
 let writeChain: Promise<unknown> = Promise.resolve();
 
 export async function readDb(): Promise<Db> {
-  let db: Db;
+  let raw: string;
   try {
-    db = JSON.parse(await fs.readFile(DB_PATH, "utf8")) as Db;
-  } catch {
-    db = seedDb();
+    raw = await fs.readFile(DB_PATH, "utf8");
+  } catch (err) {
+    // Only a missing file means "first start". Any other problem must never replace real data with test data.
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    const db = seedDb();
     ensureSecrets(db);
     await writeDb(db);
     return db;
   }
+  const db = JSON.parse(raw) as Db;
   // Data saved before patient codes existed gets them the first time it's read.
   if (ensureSecrets(db)) await writeDb(db);
   return db;
@@ -51,9 +54,35 @@ function ensureSecrets(db: Db): boolean {
   return changed;
 }
 
+// Texas SB 1188 (Health & Safety Code § 183.004) keeps credit scores and voter registration information out of a
+// patient's health record. No screen asks for them, and this check refuses to save data that has such a field,
+// wherever it came from (an import, a new form, a future integration).
+export const FORBIDDEN_FIELD = /credit|voter|voting|ballot/i;
+
+function forbiddenFieldIn(value: unknown, at = "data"): string | undefined {
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const hit = forbiddenFieldIn(value[i], `${at}[${i}]`);
+      if (hit) return hit;
+    }
+  } else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      if (FORBIDDEN_FIELD.test(k)) return `${at}.${k}`;
+      const hit = forbiddenFieldIn(v, `${at}.${k}`);
+      if (hit) return hit;
+    }
+  }
+  return undefined;
+}
+
 async function writeDb(db: Db): Promise<void> {
+  const bad = forbiddenFieldIn({ patients: db.patients, cases: db.cases });
+  if (bad) throw new Error(`Refusing to save: ${bad.replace(/\[\d+\]/g, "[]")} is a field a Texas health record must not hold (SB 1188 § 183.004).`);
   await fs.mkdir(path.dirname(DB_PATH), { recursive: true });
-  await fs.writeFile(DB_PATH, JSON.stringify(db, null, 2));
+  // Write a new file, then swap it in, so a reader never sees a half-written file.
+  const tmp = `${DB_PATH}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(db, null, 2));
+  await fs.rename(tmp, DB_PATH);
 }
 
 /** Serialize read-modify-write so two requests can't overwrite each other. */
@@ -74,8 +103,16 @@ export async function resetDb(): Promise<void> {
     // Also keep each patient's code and phones, so testers stay signed in.
     const kept = new Map(db.patients.map((p) => [p.id, { code: p.accessCode, phones: p.pushTokens }]));
     const secret = db.authSecret;
+    // Never wiped: doctor and staff accounts (and the doctors they sign as, with their pause and caseload
+    // settings), and the audit trail, which is write-once.
+    const accounts = db.accounts;
+    const audit = db.audit;
+    const accountDoctors = db.doctors.filter((d) => accounts?.some((a) => a.doctorId === d.id));
     Object.assign(db, seedDb());
     db.authSecret = secret;
+    db.accounts = accounts;
+    db.audit = audit;
+    db.doctors = [...db.doctors.filter((d) => !accountDoctors.some((x) => x.id === d.id)), ...accountDoctors];
     for (const p of db.patients) {
       p.accessCode = kept.get(p.id)?.code;
       p.pushTokens = kept.get(p.id)?.phones;

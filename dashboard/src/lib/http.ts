@@ -1,3 +1,4 @@
+import { logError } from "./log";
 import { CaseError } from "./cases";
 import type { Case } from "./types";
 
@@ -14,6 +15,6 @@ export function errorResponse(err: unknown): Response {
   if (err instanceof CaseError) {
     return Response.json({ error: err.message, code: err.code }, { status: err.status });
   }
-  console.error(err);
+  logError("api", err);
   return Response.json({ error: "Something went wrong" }, { status: 500 });
 }

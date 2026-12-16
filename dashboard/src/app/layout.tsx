@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LiveUpdates } from "@/components/LiveUpdates";
+import { Suspense } from "react";
+import { StaffNav } from "@/components/StaffNav";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,19 +17,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/" className="brand">
             Doctor dashboard
           </Link>
-          <Link href="/prescriptions" style={{ fontWeight: 600 }}>
-            Prescriptions
-          </Link>
-          <Link href="/codes" style={{ fontWeight: 600 }}>
-            Patient codes
-          </Link>
-          <Link href="/activity" style={{ fontWeight: 600 }}>
-            Activity
-          </Link>
-          <span style={{ display: "flex", gap: 12, alignItems: "center", marginLeft: "auto" }}>
-            <LiveUpdates />
-            <span className="badge warn">Prototype: made-up patients only</span>
-          </span>
+          <Suspense fallback={null}>
+            <StaffNav />
+          </Suspense>
+          <span className="badge warn">Prototype: made-up patients only</span>
         </header>
         <main className="page">{children}</main>
         <footer className="page muted" style={{ fontSize: 13 }}>

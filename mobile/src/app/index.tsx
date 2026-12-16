@@ -67,18 +67,18 @@ export default function Welcome() {
       </Banner>
 
       {consent ? (
-        <Banner tone="ok">You agreed to the terms, telehealth consent, AI notice and Privacy Policy. Sign in below.</Banner>
+        <Banner tone="ok">You agreed to the terms, telehealth consent and Privacy Policy. Sign in below.</Banner>
       ) : (
         <Card>
-          <SectionTitle>Before your first visit</SectionTitle>
-          {LEGAL_DOCS.map((d) => (
+          <SectionTitle>Before you sign in</SectionTitle>
+          {LEGAL_DOCS.filter((d) => d.id !== "ai").map((d) => (
             <View key={d.id} style={{ gap: 2 }}>
               <Text style={{ fontSize: 15, fontWeight: "700", color: colors.ink }}>{d.title}</Text>
               <P muted small>{d.short}</P>
             </View>
           ))}
           <Choice
-            label="I am 18 or older. I agree to the Terms of Use and Telehealth Consent. I understand an AI tool helps the doctor, and a licensed Texas doctor reviews and decides everything. I have read the Privacy Policy."
+            label="I am 18 or older. I agree to the Terms of Use and Telehealth Consent. I have read the Privacy Policy."
             selected={consent}
             onPress={() => setConsent(true)}
           />

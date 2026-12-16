@@ -11,6 +11,11 @@
 export const LEGAL_VERSION = "2026-12-16";
 export const LEGAL_VERSION_LABEL = "Draft 1 · December 16, 2026";
 
+// The AI disclosure (the "ai" document below) is also shown on its own screen before a patient's first visit,
+// and accepted separately (Texas SB 1188 § 183.005 and Bus. & Com. Code § 552.051). Changing its wording means
+// bumping this version, which shows the screen again before the next visit.
+export const AI_DISCLOSURE_VERSION = "2026-12-16";
+
 export type LegalBlock = string | { bullets: string[] };
 
 export interface LegalDoc {

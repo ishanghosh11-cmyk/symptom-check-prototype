@@ -2,16 +2,20 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { api, type PrescriptionList } from "../../lib/api";
-import { Banner, Button, Card, Choice, Header, P, Screen, colors } from "../../lib/ui";
+import { Banner, Button, Card, Choice, Field, Header, P, Screen, colors } from "../../lib/ui";
 import { useVisit } from "../../lib/visit";
 
-// Pick where one prescription is sent. Prototype: the pharmacies are made up and nothing is really sent.
+// Pick where one prescription is sent: any pharmacy the patient wants. The list is alphabetical, nothing is
+// featured or paid for, and "Another pharmacy" takes one we don't list. Prototype: the listed pharmacies are made
+// up and nothing is really sent.
+const OTHER = "other";
 export default function ChoosePharmacy() {
   const { caseId } = useLocalSearchParams<{ caseId: string }>();
   const { patient } = useVisit();
   const [data, setData] = useState<PrescriptionList | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [makeUsual, setMakeUsual] = useState(true);
+  const [other, setOther] = useState({ name: "", address: "", phone: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +42,8 @@ export default function ChoosePharmacy() {
     if (!picked) return;
     setBusy(true);
     try {
-      await api.choosePharmacy(caseId, picked, makeUsual);
+      if (picked === OTHER) await api.chooseOtherPharmacy(caseId, other);
+      else await api.choosePharmacy(caseId, picked, makeUsual);
       router.back();
     } catch (e) {
       setError((e as Error).message);
@@ -52,7 +57,7 @@ export default function ChoosePharmacy() {
         <Button
           title={rx?.pharmacy?.pharmacyId === picked ? "Keep this pharmacy" : "Send it here"}
           busy={busy}
-          disabled={!picked}
+          disabled={!picked || (picked === OTHER && (!other.name.trim() || (!other.address.trim() && !other.phone.trim())))}
           onPress={rx?.pharmacy?.pharmacyId === picked && !makeUsual ? () => router.back() : save}
         />
       }
@@ -63,6 +68,10 @@ export default function ChoosePharmacy() {
       {data && !rx && <Banner tone="warn">We couldn&apos;t find this prescription.</Banner>}
       {rx && (
         <>
+          <P muted small>
+            You can use any pharmacy you like. The list is in alphabetical order, and no pharmacy pays us to be listed or shown
+            first.
+          </P>
           <Text style={{ fontSize: 15, fontWeight: "700", color: colors.ink }}>Pick up</Text>
           <View style={{ gap: 10 }}>
             {data!.pharmacies
@@ -79,9 +88,18 @@ export default function ChoosePharmacy() {
                 <Choice key={p.id} radio label={p.name} hint={p.address} selected={picked === p.id} onPress={() => setPicked(p.id)} />
               ))}
           </View>
-          <Card>
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.ink }}>Somewhere else</Text>
+          <Choice radio label="Another pharmacy" hint="Type in any pharmacy that isn't listed." selected={picked === OTHER} onPress={() => setPicked(OTHER)} />
+          {picked === OTHER && (
+            <Card>
+              <Field label="Pharmacy name" value={other.name} onChangeText={(v) => setOther({ ...other, name: v })} placeholder="e.g. Main Street Pharmacy" />
+              <Field label="Address" value={other.address} onChangeText={(v) => setOther({ ...other, address: v })} placeholder="Street and city" />
+              <Field label="Phone" value={other.phone} onChangeText={(v) => setOther({ ...other, phone: v })} keyboardType="phone-pad" placeholder="(512) 555-0100" />
+            </Card>
+          )}
+          {picked !== OTHER && <Card>
             <Choice label="Make this my usual pharmacy" hint="Future prescriptions go here automatically. You can still change each one." selected={makeUsual} onPress={() => setMakeUsual(!makeUsual)} />
-          </Card>
+          </Card>}
           <P muted small>Test version: these pharmacies are made up, and nothing is sent to a real pharmacy.</P>
         </>
       )}

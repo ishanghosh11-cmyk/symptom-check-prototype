@@ -1,0 +1,17 @@
+"use client";
+import { useRouter } from "next/navigation";
+
+export function SignOutButton() {
+  const router = useRouter();
+  return (
+    <button
+      onClick={async () => {
+        await fetch("/api/staff/logout", { method: "POST" });
+        router.replace("/login");
+        router.refresh();
+      }}
+    >
+      Sign out
+    </button>
+  );
+}

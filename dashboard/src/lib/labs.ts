@@ -1,7 +1,7 @@
 // Lab work for the prototype. Orders go to Quest Diagnostics on paper only: there is no live Quest
 // connection yet (that needs a Quest account, an ordering-provider setup and an electronic interface).
 // Results are typed in by the doctor or staff, or filled with sample values for testing.
-import type { LabResult } from "./types";
+import type { LabOrder, LabResult } from "./types";
 
 export const LAB_NAME = "Quest Diagnostics";
 export const LAB_LOCATOR_URL = "https://appointment.questdiagnostics.com/patient/find-location";
@@ -94,4 +94,49 @@ export function sampleResults(tests: string[]): LabResult[] {
 
 export function blankResults(tests: string[]): LabResult[] {
   return tests.flatMap((t) => (LAB_CATALOG.find((x) => x.name === t)?.sample ?? [r(t, "", "", "")]).map((s) => ({ ...s, value: "", flag: "normal" as const })));
+}
+
+// ---------- Lab tracker: every order has a deadline, and nothing falls through the cracks ----------
+// Results are expected within LAB_RESULT_DAYS of the order. Once results are in, the doctor must review them
+// within REVIEW_HOURS for how serious they are. Past either deadline, the order shows as overdue.
+
+export const LAB_RESULT_DAYS = 7;
+export const REVIEW_HOURS = { critical: 1, abnormal: 24, normal: 72 } as const;
+
+export type LabSeverity = keyof typeof REVIEW_HOURS;
+export type LabStage = "waiting_results" | "needs_review" | "reviewed";
+
+export interface LabTracking {
+  stage: LabStage;
+  severity?: LabSeverity; // once resulted: critical, abnormal or normal
+  overdue: boolean;
+  deadline?: string; // results due by (waiting), or review due by (needs review)
+  state: "critical" | "abnormal" | "normal" | "overdue" | "pending"; // the one word the tracker shows
+}
+
+export function labSeverity(results: LabResult[] = []): LabSeverity {
+  if (results.some((r) => r.flag === "critical")) return "critical";
+  if (results.some((r) => r.flag !== "normal")) return "abnormal";
+  return "normal";
+}
+
+export function trackLab(l: LabOrder, now = Date.now()): LabTracking {
+  if (l.status !== "resulted") {
+    const deadline = l.dueBy ?? new Date(new Date(l.orderedAt).getTime() + LAB_RESULT_DAYS * 86_400_000).toISOString();
+    const overdue = now > new Date(deadline).getTime();
+    return { stage: "waiting_results", overdue, deadline, state: overdue ? "overdue" : "pending" };
+  }
+  const severity = labSeverity(l.results);
+  if (l.reviewedAt) return { stage: "reviewed", severity, overdue: false, state: severity };
+  const deadline = new Date(new Date(l.resultedAt ?? l.orderedAt).getTime() + REVIEW_HOURS[severity] * 3600_000).toISOString();
+  const overdue = now > new Date(deadline).getTime();
+  return { stage: "needs_review", severity, overdue, deadline, state: overdue ? "overdue" : severity };
+}
+
+/** Time left (or how late) in plain words. */
+export function timeLeft(deadline: string, now = Date.now()): string {
+  const ms = new Date(deadline).getTime() - now;
+  const abs = Math.abs(ms);
+  const words = abs < 3600_000 ? `${Math.max(1, Math.round(abs / 60_000))} min` : abs < 48 * 3600_000 ? `${Math.round(abs / 3600_000)} h` : `${Math.round(abs / 86_400_000)} days`;
+  return ms >= 0 ? `${words} left` : `${words} late`;
 }

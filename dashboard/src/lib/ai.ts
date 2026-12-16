@@ -8,11 +8,12 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { medsFor } from "./meds";
 import { z } from "zod";
 import { evidenceFor } from "./evidence";
-import { ageOf, mentions } from "./rules";
+import { logError } from "./log";
+import { ageOf, mentions, sexSpecificFlag } from "./rules";
 import type { AiDraft, Case, PatientProfile, Specialty } from "./types";
 
 const MODEL = "claude-opus-5-5";
-export const PROMPT_VERSION = "2026-12-11.8";
+export const PROMPT_VERSION = "2026-12-16.1";
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
@@ -37,6 +38,7 @@ export async function intakeQuestions(complaint: string, bodyArea?: string): Pro
         max_tokens: 4000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
+        inference_geo: "us", // US-only processing (Texas SB 1188 § 183.002; see region.ts)
         output_config: { effort: "low", format: betaZodOutputFormat(QuestionsSchema) },
         system: SYSTEM_QUESTIONS,
         messages: [{ role: "user", content: `Body area: ${bodyArea ?? "not given"}\nPatient's words: ${complaint}` }],
@@ -45,7 +47,7 @@ export async function intakeQuestions(complaint: string, bodyArea?: string): Pro
         return res.parsed_output.questions.slice(0, 8);
       }
     } catch (err) {
-      console.error("intakeQuestions: falling back to mock", err);
+      logError("intakeQuestions: falling back to mock", err);
     }
   }
   return mockQuestions(complaint);
@@ -113,7 +115,10 @@ Write a short clinical summary, list red flags, and give a ranked list of possib
 from the patient's own answers, so the physician can check it. Suggest a plan and a patient-facing message
 for the physician to edit. For each possible condition, suggest usual first-line medications with adult doses,
 avoiding the patient's listed allergies and noting interactions with their current medications. If information is missing, say what is missing rather than guessing.
-Neurological symptoms, falls and orthopedic problems are referred out or seen by video, never managed by text.`;
+Neurological symptoms, falls and orthopedic problems are referred out or seen by video, never managed by text.
+Use the patient's biological sex at birth for anatomy- and physiology-specific causes and red flags (for example
+pregnancy and ectopic pregnancy, testicular torsion, sex-specific lab reference ranges and drug doses). Use their
+gender identity, when given, only for how the patient message addresses them.`;
 
 export async function draftCase(c: Case, patient: PatientProfile): Promise<AiDraft> {
   const draft = await writeDraft(c, patient);
@@ -131,6 +136,7 @@ async function writeDraft(c: Case, patient: PatientProfile): Promise<AiDraft> {
         max_tokens: 16000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
+        inference_geo: "us", // US-only processing (Texas SB 1188 § 183.002; see region.ts)
         output_config: { effort: "medium", format: betaZodOutputFormat(DraftSchema) },
         system: SYSTEM_DRAFT,
         messages: [{ role: "user", content: caseText(c, patient) }],
@@ -139,7 +145,7 @@ async function writeDraft(c: Case, patient: PatientProfile): Promise<AiDraft> {
         return { ...res.parsed_output, source: "claude", model: res.model, promptVersion: PROMPT_VERSION, createdAt: now };
       }
     } catch (err) {
-      console.error("draftCase: falling back to mock", err);
+      logError("draftCase: falling back to mock", err);
     }
   }
   return mockDraft(c, patient, now);
@@ -147,7 +153,11 @@ async function writeDraft(c: Case, patient: PatientProfile): Promise<AiDraft> {
 
 function caseText(c: Case, p: PatientProfile): string {
   return [
-    `Patient: ${ageOf(p)} years old, ${p.sex ?? "sex not given"}, located in ${p.state}`,
+    `Patient: ${ageOf(p)} years old, located in ${p.state}`,
+    // Texas SB 1188 § 183.007: biological sex at birth is its own field, used for medical reasoning. Gender
+    // identity is given separately, only so the doctor's draft message addresses the patient the right way.
+    `Biological sex at birth: ${p.sex ?? "not given"}`,
+    ...(p.genderIdentity ? [`Gender identity (for how to address the patient, not for medical rules): ${p.genderIdentity}`] : []),
     `Allergies: ${p.allergies.join(", ") || "none reported"}`,
     `Medications: ${p.medications.join(", ") || "none"}`,
     `Conditions: ${p.conditions.join(", ") || "none"}`,
@@ -337,12 +347,16 @@ function mockDraft(c: Case, p: PatientProfile, now: string): AiDraft {
     source: "mock",
     model: "rule-based mock (set ANTHROPIC_API_KEY to use Claude)",
     promptVersion: PROMPT_VERSION,
-    summary: `${ageOf(p)}-year-old${p.sex ? ` ${p.sex}` : ""} reporting: ${c.chiefComplaint}. ${c.answers
+    summary: `${ageOf(p)}-year-old${p.sex ? ` (biological sex at birth: ${p.sex})` : ""} reporting: ${c.chiefComplaint}. ${c.answers
       .slice(0, 4)
       .map((a) => `${a.question} ${a.answer}.`)
       .join(" ")}`,
     redFlags: [
       ...(c.urgency === "red_flag" ? ["Urgent by rules: review first"] : []),
+      ...(() => {
+        const f = sexSpecificFlag(t, p);
+        return f ? [f.reason] : [];
+      })(),
       ...(c.labs ?? []).flatMap((l) =>
         (l.results ?? []).filter((x) => x.flag !== "normal").map((x) => `Lab ${x.flag}: ${x.test} ${x.value} ${x.unit} (ref ${x.range})`),
       ),

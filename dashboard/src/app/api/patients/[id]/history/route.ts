@@ -6,10 +6,11 @@ import { updateDb } from "@/lib/store";
 import type { PatientProfile } from "@/lib/types";
 
 // The patient's own health history. Prescribing stays locked until it is complete.
-type Field = "allergies" | "noKnownAllergies" | "medications" | "conditions" | "pastHistory" | "prescriptionHistory" | "familyHistory" | "pcpName" | "pcpShareConsent";
+type Field = "genderIdentity" | "allergies" | "noKnownAllergies" | "medications" | "conditions" | "pastHistory" | "prescriptionHistory" | "familyHistory" | "pcpName" | "pcpShareConsent";
 
 function view(p: PatientProfile) {
   return {
+    genderIdentity: p.genderIdentity ?? "", // optional; kept apart from biological sex at birth
     allergies: p.allergies,
     noKnownAllergies: Boolean(p.noKnownAllergies),
     medications: p.medications,
@@ -45,6 +46,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const saved = await updateDb((db) => {
       const p = db.patients.find((x) => x.id === id);
       if (!p) throw new CaseError("Unknown patient", 404, "unknown_patient");
+      if ("genderIdentity" in body) p.genderIdentity = text(body.genderIdentity).slice(0, 60) || undefined;
       p.allergies = list(body.allergies);
       p.noKnownAllergies = p.allergies.length === 0 && body.noKnownAllergies === true;
       p.medications = list(body.medications);

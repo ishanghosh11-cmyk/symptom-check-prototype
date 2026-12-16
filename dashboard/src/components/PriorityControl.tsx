@@ -3,7 +3,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Urgency } from "@/lib/types";
 
-const DOCTOR_ID = "doc-er";
 const LEVELS: { id: Urgency; label: string; cls: string }[] = [
   { id: "neuro", label: "Neuro", cls: "neuro" },
   { id: "red_flag", label: "Urgent", cls: "red" },
@@ -26,7 +25,7 @@ export function PriorityControl({ caseId, current }: { caseId: string; current: 
     const res = await fetch(`/api/doctor/cases/${caseId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ doctorId: DOCTOR_ID, action: { kind: "set_priority", urgency: picked, reason } }),
+      body: JSON.stringify({ action: { kind: "set_priority", urgency: picked, reason } }),
     });
     setBusy(false);
     if (!res.ok) return setError(((await res.json()) as { error: string }).error);

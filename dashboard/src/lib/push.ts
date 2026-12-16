@@ -1,24 +1,31 @@
+import { logError } from "./log";
 // Push notifications through the Expo push service. Each phone registers a token when the patient
-// signs in. Messages never contain health details, only "you have an update", because lock screens
-// are visible to anyone nearby. Real launch: sign a BAA-compatible setup or keep messages generic like this.
+// signs in. Messages never contain health details or names, only "you have an update", because lock screens
+// are visible to anyone nearby and push services are not covered by a BAA. The data sent along is only the
+// visit id, which means nothing outside the app.
 /**
- * Prototype only: set TEST_PHONE_GETS_ALL=true to send every test patient's notifications to any tester's phone,
- * labeled with the patient's name. Off by default, so a phone only hears about patients it signed in as.
+ * Prototype only: set TEST_PHONE_GETS_ALL=true to send every test patient's notifications to any tester's phone.
+ * Off by default, so a phone only hears about patients it signed in as. Never labeled with a name.
  */
 export const TEST_PHONE_GETS_ALL = process.env.TEST_PHONE_GETS_ALL === "true";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
+// No health information on a lock screen, in Apple's or Google's push servers, or in Expo's: not the
+// diagnosis, not a drug, not that labs or a prescription exist, not even that a doctor is involved. Every
+// message is the same generic line; the app shows the details after the patient opens it and is signed in.
+const GENERIC = { title: "Symptom Check", body: "You have a new update. Open the app to see it." } as const;
+
 export const PUSH_MESSAGES = {
-  ask: { title: "New message from your doctor: a question for you", body: "Tap to answer. Answering quickly keeps your visit at the top of the list." },
-  video: { title: "Your doctor is ready for a video visit", body: "Tap to join now." },
-  order_labs: { title: "Your doctor ordered lab work", body: "Tap to see what to do next and find a Quest location near you." },
-  approve: { title: "Your doctor's answer is ready", body: "Tap to read it." },
-  approve_rx: { title: "Your doctor sent a prescription", body: "Tap to see it and check which pharmacy it goes to." },
-  rx_sent: { title: "Your prescription was sent to your pharmacy", body: "Tap to see where to pick it up." },
-  refer: { title: "Please get seen in person", body: "Tap for details." },
-  reply_followup: { title: "New message from your doctor", body: "Your doctor replied to your question. Tap to read it." },
-  lab_results: { title: "Your lab results are in", body: "Your doctor is reviewing them. Tap to see your visit." },
+  ask: GENERIC,
+  video: GENERIC,
+  order_labs: GENERIC,
+  approve: GENERIC,
+  approve_rx: GENERIC,
+  rx_sent: GENERIC,
+  refer: GENERIC,
+  reply_followup: GENERIC,
+  lab_results: GENERIC,
 } as const;
 
 /**
@@ -30,8 +37,6 @@ export async function sendPush(
   tokens: string[] | undefined,
   msg: { title: string; body: string },
   caseId: string,
-  patientId: string,
-  patientName?: string,
 ): Promise<{ result: "sent" | "no_phone" | "failed"; phones: number; dead: string[] }> {
   const to = (tokens ?? []).filter((t) => t.startsWith("ExponentPushToken[") || t.startsWith("ExpoPushToken["));
   if (to.length === 0) return { result: "no_phone", phones: 0, dead: [] };
@@ -42,20 +47,19 @@ export async function sendPush(
       body: JSON.stringify(
         to.map((t) => ({
           to: t,
-          // With one test phone for everyone, say which test patient it's for. Never do this for real patients.
-          title: TEST_PHONE_GETS_ALL && patientName ? `${patientName}: ${msg.title}` : msg.title,
+          title: msg.title,
           body: msg.body,
           sound: "default",
           badge: 1,
           priority: "high", // wake the phone now, not batched for later
           ttl: 60 * 60 * 24 * 3, // keep trying for 3 days if the phone is off
-          data: { caseId, patientId },
+          data: { caseId },
         })),
       ),
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
-      console.error("push: Expo push service returned", res.status);
+      logError("push", Object.assign(new Error(), { name: "ExpoPushError", status: res.status }));
       return { result: "failed", phones: 0, dead: [] };
     }
     const out = (await res.json()) as { data?: { status: string; message?: string; details?: { error?: string } }[] };
@@ -64,13 +68,13 @@ export async function sendPush(
     (out.data ?? []).forEach((ticket, i) => {
       if (ticket.status === "ok") ok++;
       if (ticket.status === "error") {
-        console.error("push: not sent to", to[i], ticket.details?.error ?? "", ticket.message ?? "");
+        logError("push", Object.assign(new Error(), { name: "ExpoPushTicketError", code: ticket.details?.error ?? "unknown" }));
         if (ticket.details?.error === "DeviceNotRegistered") dead.push(to[i]);
       }
     });
     return { result: ok > 0 ? "sent" : "failed", phones: ok, dead };
   } catch (err) {
-    console.error("push: could not reach the Expo push service", err);
+    logError("push: could not reach the Expo push service", err);
     return { result: "failed", phones: 0, dead: [] };
   }
 }

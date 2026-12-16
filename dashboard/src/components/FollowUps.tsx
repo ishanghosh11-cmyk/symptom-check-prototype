@@ -3,7 +3,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { FollowUp } from "@/lib/types";
 
-const DOCTOR_ID = "doc-er";
 
 // The conversation after a result. Stays open until the patient closes the visit.
 export function FollowUps({
@@ -28,7 +27,7 @@ export function FollowUps({
     const res = await fetch(`/api/doctor/cases/${caseId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ doctorId: DOCTOR_ID, action: { kind: "reply_followup", text } }),
+      body: JSON.stringify({ action: { kind: "reply_followup", text } }),
     });
     setBusy(false);
     if (!res.ok) return setError(((await res.json()) as { error: string }).error);
